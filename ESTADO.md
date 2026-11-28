@@ -237,18 +237,26 @@ sepa, porque sin eso no se puede arreglar nada de ese dashboard.
    La ruta `/api/dashboard` ya existe con el cerebro correcto; falta migrar la
    UI a usarla.
 
-5. **Los salientes de WhatsApp no tienen acuse desde el 10-nov-2026**
-   (verificado 28-nov con `GET /api/whatsapp/twilio`): la configuración está
-   completa y el webhook funcionó el 9-nov (último entrante 02:55, última
-   entrega confirmada 14:57), pero desde entonces el resumen diario de las
-   ~13:30 UTC se queda en `queued` sin receipt y no ha entrado ningún mensaje
-   más. Hipótesis principal: la **ventana de 24 h** de WhatsApp se cerró el
-   10-nov (el último mensaje de Samuel al número fue el 9-nov) y los envíos
-   de texto libre quedan sin entregar fuera de ventana. Cómo confirmarlo:
-   mirar en la consola Twilio (Monitor → Logs → Messaging) el estado real de
-   un SID reciente, o simplemente escribir un WhatsApp al número y ver si el
-   entrante aparece en `whatsapp_messages` (si aparece, el webhook sigue
-   vivo y el problema es solo la ventana/plantilla).
+5. **El resumen diario de WhatsApp falla desde el 10-nov-2026 — causa
+   confirmada el 28-nov en la consola de Twilio:** la cuenta está en **Trial**
+   y envía desde el **sandbox** (`whatsapp:+14155238886`). El sandbox solo
+   entrega a números "unidos" (join) y esa unión **caduca a las 72 h**: por
+   eso funcionó el 9-nov y todos los envíos posteriores aparecen `Failed` en
+   Monitor → Logs → Messaging con el **error 63015** ("Channel Sandbox can
+   only send messages to phone numbers that have joined the Sandbox",
+   confirmado en el SID del 28-nov). En nuestra tabla quedan `queued` porque
+   el receipt de fallo no llegó a actualizar la fila — pendiente investigar
+   los StatusCallback aparte.
+   - **Parche (gratis, caduca a las 72 h):** desde el WhatsApp de Samuel,
+     enviar `join <código-del-sandbox>` al +1 415 523 8886. El código está en
+     Console → Messaging → Try it out → Send a WhatsApp message. Ese mensaje
+     además debe aparecer como entrante en `whatsapp_messages` (verifica el
+     webhook).
+   - **Arreglo real:** salir del sandbox — upgrade de la cuenta Trial (añadir
+     saldo) y registrar un remitente de WhatsApp propio (número + aprobación
+     de Meta Business). Con remitente registrado no hay join ni caducidad, y
+     con plantillas aprobadas el resumen diario sale aunque la ventana de
+     24 h esté cerrada. Es un paso de pago: decisión de Samuel.
 
 
 ## Copias de seguridad
