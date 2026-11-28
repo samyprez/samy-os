@@ -245,8 +245,12 @@ sepa, porque sin eso no se puede arreglar nada de ese dashboard.
    Monitor → Logs → Messaging con el **error 63015** ("Channel Sandbox can
    only send messages to phone numbers that have joined the Sandbox",
    confirmado en el SID del 28-nov). En nuestra tabla quedan `queued` porque
-   el receipt de fallo no llegó a actualizar la fila — pendiente investigar
-   los StatusCallback aparte.
+   Twilio **no manda StatusCallback cuando el sandbox rechaza por 63015**
+   ("no HTTP requests logged"); los receipts en sí funcionan — verificado el
+   28-nov: Samuel reenvió el `join`, un aviso de prueba salió `delivered` y
+   el callback actualizó la fila en 3 segundos. **El parche caduca a las
+   72 h** (próxima caducidad ~1-dic): sin opción B, reenviar el join cada
+   3 días.
    - **Parche (gratis, caduca a las 72 h):** desde el WhatsApp de Samuel,
      enviar `join <código-del-sandbox>` al +1 415 523 8886. El código está en
      Console → Messaging → Try it out → Send a WhatsApp message. Ese mensaje
