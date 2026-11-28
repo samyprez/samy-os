@@ -71,6 +71,18 @@ export async function GET(request: Request) {
         "Twilio acepta salientes pero nunca confirmó una entrega: señal de que los StatusCallback no llegan a esta URL.",
       );
     }
+    const DAY = 24 * 60 * 60 * 1000;
+    if (
+      traffic.last_delivered_at &&
+      traffic.last_accepted_at &&
+      Date.parse(traffic.last_accepted_at) - Date.parse(traffic.last_delivered_at) > 2 * DAY
+    ) {
+      hints.push(
+        "Hay salientes aceptados mucho después de la última entrega confirmada: o los receipts dejaron de llegar, o los envíos quedan sin entregar (p. ej. ventana de 24h cerrada: el último entrante fue " +
+          (traffic.last_inbound_at ?? "nunca") +
+          "). Confirmar en la consola de Twilio el estado real de un SID reciente.",
+      );
+    }
 
     return NextResponse.json({
       ok: authToken && webhookUrl && Boolean(traffic.last_inbound_at),

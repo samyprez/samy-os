@@ -50,7 +50,7 @@ vez) y enviar correo es `true` (siempre confirma).
 | **Salud** (`list_health`, `create_health`) | Supabase de Samy OS, tabla `health_entries` | gateway |
 | **Marcas** (`list_brands`, `create_brand`) | Supabase de Samy OS | gateway |
 | **WhatsApp entrante / conversaciones** (empezado, no terminado) | WhatsApp Business Cloud API | `lib/server/whatsapp.ts` |
-| **WhatsApp entrante por Twilio + borradores a terceros** (en `main` y desplegado; migración 004 aplicada, verificada 28-nov. Falta SOLO: en la consola Twilio apuntar "A message comes in" a `/api/whatsapp/twilio` y poner `TWILIO_WEBHOOK_URL` en Vercel. `GET /api/whatsapp/twilio` con el Bearer de avisos lo diagnostica) | Supabase de Samy OS, `whatsapp_messages` / `whatsapp_drafts` | `app/api/whatsapp/twilio`, `app/api/whatsapp/drafts` — ver `docs/whatsapp-gateway.md` |
+| **WhatsApp entrante por Twilio + borradores a terceros** (en `main`, desplegado y configurado: migración 004 aplicada, `TWILIO_WEBHOOK_URL` en Vercel, webhook funcionó el 9-nov — entrante y acuse de entrega registrados. `GET /api/whatsapp/twilio` con el Bearer de avisos lo diagnostica; ver error abierto nº 5) | Supabase de Samy OS, `whatsapp_messages` / `whatsapp_drafts` | `app/api/whatsapp/twilio`, `app/api/whatsapp/drafts` — ver `docs/whatsapp-gateway.md` |
 | **Stripe, Hostinger ×2, WordPress** (lectura; sin credenciales todavía) | Proveedor nativo | `lib/server/connectors.ts` |
 | **Avisos salientes por WhatsApp** (listo) | Twilio WhatsApp | `lib/server/notifications.ts` + `lib/server/twilio-whatsapp.ts` — ver `docs/whatsapp-gateway.md` |
 | **Conector MCP para ChatGPT** (listo) | OAuth propio, sin estado | `app/api/mcp/` + `lib/server/mcp-oauth.ts`. Es lo que usan las tareas programadas: corren en chat normal, donde no hay Actions de GPT pero sí conectores. |
@@ -237,16 +237,18 @@ sepa, porque sin eso no se puede arreglar nada de ese dashboard.
    La ruta `/api/dashboard` ya existe con el cerebro correcto; falta migrar la
    UI a usarla.
 
-5. **El webhook de Twilio no está conectado** (verificado 28-nov-2026): en
-   `whatsapp_messages` hay 21 salientes y **cero entrantes**, y todos los
-   salientes se quedan en `queued` porque sin `TWILIO_WEBHOOK_URL` no se pide
-   StatusCallback. Arreglo en dos pasos de panel web, sin código:
-   1. Vercel → samy-os → Settings → Environment Variables → añadir
-      `TWILIO_WEBHOOK_URL` = `https://samy-os-seven.vercel.app/api/whatsapp/twilio` y redeploy.
-   2. Consola Twilio → Messaging → el sender de WhatsApp → Webhook:
-      "A message comes in" = esa misma URL, método POST.
-   Comprobación: `GET /api/whatsapp/twilio` (Bearer de avisos) debe pasar a
-   `ok: true` tras escribir un WhatsApp de prueba al número.
+5. **Los salientes de WhatsApp no tienen acuse desde el 10-nov-2026**
+   (verificado 28-nov con `GET /api/whatsapp/twilio`): la configuración está
+   completa y el webhook funcionó el 9-nov (último entrante 02:55, última
+   entrega confirmada 14:57), pero desde entonces el resumen diario de las
+   ~13:30 UTC se queda en `queued` sin receipt y no ha entrado ningún mensaje
+   más. Hipótesis principal: la **ventana de 24 h** de WhatsApp se cerró el
+   10-nov (el último mensaje de Samuel al número fue el 9-nov) y los envíos
+   de texto libre quedan sin entregar fuera de ventana. Cómo confirmarlo:
+   mirar en la consola Twilio (Monitor → Logs → Messaging) el estado real de
+   un SID reciente, o simplemente escribir un WhatsApp al número y ver si el
+   entrante aparece en `whatsapp_messages` (si aparece, el webhook sigue
+   vivo y el problema es solo la ventana/plantilla).
 
 
 ## Copias de seguridad
