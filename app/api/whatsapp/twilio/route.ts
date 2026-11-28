@@ -1,7 +1,15 @@
+import { NextResponse } from "next/server";
+import { assertNotificationAuth, NotificationError } from "@/lib/server/notifications";
 import { validateTwilioSignature } from "@/lib/server/twilio-whatsapp";
-import { applyTwilioStatus, maskPhone, storeTwilioInbound } from "@/lib/server/whatsapp-inbox";
+import {
+  applyTwilioStatus,
+  maskPhone,
+  storeTwilioInbound,
+  twilioTrafficEvidence,
+} from "@/lib/server/whatsapp-inbox";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 /**
  * Twilio WhatsApp webhook: inbound messages ("A message comes in") and
@@ -29,6 +37,58 @@ function candidateUrls(request: Request) {
   const configured = process.env.TWILIO_WEBHOOK_URL?.trim();
   const urls = [configured, request.url].filter((u): u is string => Boolean(u));
   return [...new Set(urls)];
+}
+
+/**
+ * GET: diagnóstico autenticado (mismo Bearer que /api/notifications/whatsapp).
+ * No expone contenido ni números: solo configuración y evidencia de tráfico,
+ * para poder comprobar desde ChatGPT o curl si el webhook está realmente
+ * conectado en la consola de Twilio.
+ */
+export async function GET(request: Request) {
+  try {
+    assertNotificationAuth(request);
+
+    const authToken = Boolean(process.env.TWILIO_AUTH_TOKEN?.trim());
+    const accountSid = Boolean(process.env.TWILIO_ACCOUNT_SID?.trim());
+    const webhookUrl = Boolean(process.env.TWILIO_WEBHOOK_URL?.trim());
+    const traffic = await twilioTrafficEvidence();
+
+    const hints: string[] = [];
+    if (!authToken) hints.push("Falta TWILIO_AUTH_TOKEN: el webhook rechaza todo con 503.");
+    if (!webhookUrl) {
+      hints.push(
+        "Falta TWILIO_WEBHOOK_URL: los salientes no piden StatusCallback (se quedan en 'queued') y la firma solo se valida contra la URL recibida.",
+      );
+    }
+    if (!traffic.last_inbound_at) {
+      hints.push(
+        "Nunca ha llegado un mensaje entrante firmado: en la consola de Twilio (WhatsApp sender → Webhook), 'A message comes in' debe apuntar a esta URL por POST.",
+      );
+    }
+    if (traffic.last_accepted_at && !traffic.last_delivered_at) {
+      hints.push(
+        "Twilio acepta salientes pero nunca confirmó una entrega: señal de que los StatusCallback no llegan a esta URL.",
+      );
+    }
+
+    return NextResponse.json({
+      ok: authToken && webhookUrl && Boolean(traffic.last_inbound_at),
+      configured: {
+        auth_token: authToken,
+        account_sid: accountSid,
+        webhook_url: webhookUrl,
+      },
+      traffic,
+      hints,
+    });
+  } catch (error) {
+    if (error instanceof NotificationError) {
+      return NextResponse.json({ ok: false, error: error.message, code: error.code }, { status: error.status });
+    }
+    const message = error instanceof Error ? error.message : "Error desconocido";
+    return NextResponse.json({ ok: false, error: message, code: "server_error" }, { status: 500 });
+  }
 }
 
 export async function POST(request: Request) {

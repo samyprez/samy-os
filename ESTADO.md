@@ -5,7 +5,7 @@
 > asistente sepa dónde vamos sin tener que reconstruirlo desde los commits.
 > Cuando cambie algo importante, actualízalo — es la memoria del proyecto.
 
-**Última actualización:** 20 de agosto de 2026 — verificado en vivo contra producción
+**Última actualización:** 28 de noviembre de 2026 — verificado en vivo contra producción
 **Repo:** https://github.com/samyprez/samy-os
 **Producción:** https://samy-os-seven.vercel.app (Vercel, deploy automático desde `main`)
 
@@ -50,7 +50,7 @@ vez) y enviar correo es `true` (siempre confirma).
 | **Salud** (`list_health`, `create_health`) | Supabase de Samy OS, tabla `health_entries` | gateway |
 | **Marcas** (`list_brands`, `create_brand`) | Supabase de Samy OS | gateway |
 | **WhatsApp entrante / conversaciones** (empezado, no terminado) | WhatsApp Business Cloud API | `lib/server/whatsapp.ts` |
-| **WhatsApp entrante por Twilio + borradores a terceros** (código listo; falta migración 004 y URL en Twilio) | Supabase de Samy OS, `whatsapp_messages` / `whatsapp_drafts` | `app/api/whatsapp/twilio`, `app/api/whatsapp/drafts` — ver `docs/whatsapp-gateway.md` |
+| **WhatsApp entrante por Twilio + borradores a terceros** (en `main` y desplegado; migración 004 aplicada, verificada 28-nov. Falta SOLO: en la consola Twilio apuntar "A message comes in" a `/api/whatsapp/twilio` y poner `TWILIO_WEBHOOK_URL` en Vercel. `GET /api/whatsapp/twilio` con el Bearer de avisos lo diagnostica) | Supabase de Samy OS, `whatsapp_messages` / `whatsapp_drafts` | `app/api/whatsapp/twilio`, `app/api/whatsapp/drafts` — ver `docs/whatsapp-gateway.md` |
 | **Stripe, Hostinger ×2, WordPress** (lectura; sin credenciales todavía) | Proveedor nativo | `lib/server/connectors.ts` |
 | **Avisos salientes por WhatsApp** (listo) | Twilio WhatsApp | `lib/server/notifications.ts` + `lib/server/twilio-whatsapp.ts` — ver `docs/whatsapp-gateway.md` |
 | **Conector MCP para ChatGPT** (listo) | OAuth propio, sin estado | `app/api/mcp/` + `lib/server/mcp-oauth.ts`. Es lo que usan las tareas programadas: corren en chat normal, donde no hay Actions de GPT pero sí conectores. |
@@ -236,6 +236,17 @@ sepa, porque sin eso no se puede arreglar nada de ese dashboard.
    Muestra Eventos 0 y 3 clientes de prueba porque lee las tablas retiradas.
    La ruta `/api/dashboard` ya existe con el cerebro correcto; falta migrar la
    UI a usarla.
+
+5. **El webhook de Twilio no está conectado** (verificado 28-nov-2026): en
+   `whatsapp_messages` hay 21 salientes y **cero entrantes**, y todos los
+   salientes se quedan en `queued` porque sin `TWILIO_WEBHOOK_URL` no se pide
+   StatusCallback. Arreglo en dos pasos de panel web, sin código:
+   1. Vercel → samy-os → Settings → Environment Variables → añadir
+      `TWILIO_WEBHOOK_URL` = `https://samy-os-seven.vercel.app/api/whatsapp/twilio` y redeploy.
+   2. Consola Twilio → Messaging → el sender de WhatsApp → Webhook:
+      "A message comes in" = esa misma URL, método POST.
+   Comprobación: `GET /api/whatsapp/twilio` (Bearer de avisos) debe pasar a
+   `ok: true` tras escribir un WhatsApp de prueba al número.
 
 
 ## Copias de seguridad
