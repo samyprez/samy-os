@@ -204,15 +204,13 @@ Gmail ✓ (samyprez@gmail.com), Calendar ✓, Hub ✓.
 |---|---|---|---|
 | **Samy OS** | `samy-os-seven.vercel.app` | El puente/gateway. Su dashboard propio está desactualizado. | `github.com/samyprez/samy-os` |
 | **Amazing Business Hub** | `app.amazingsolutions.ca` | Sistema de registro: clientes, proyectos, facturas. Auth con Supabase. | `github.com/samyprez/amazing-business-hub` |
-| **Dashboard nuevo** | `dashboard.amazingsolutions.ca` | El que usas todos los días. Auth con **Clerk**. Secciones: Dashboard, Notas, Calendario, Tareas, Growth OS, Clientes, Email Marketing, Facturas, Servicios, Link Payments, Suscripciones. | **⚠️ NO LOCALIZADO** |
+| **Dashboard nuevo** | `dashboard.amazingsolutions.ca` | El que usas todos los días. Auth con **Clerk**. Secciones: Dashboard, Notas, Calendario, Tareas, Growth OS, Clientes, Email Marketing, Facturas, Servicios, Link Payments, Suscripciones. | **`github.com/samyprez/amazing-solutions-crm`** (privado; localizado el 28-nov-2026 — local en `C:\Users\samyp\amazing-solutions-crm`, ojo: esa copia estaba 26 commits detrás y con cambios sin commitear) |
 
 **Ojo con esto:** `dashboard.amazingsolutions.ca` **no** es el repo
-`amazing-business-hub`. Se comprobó el 20 de agosto: el repo local no tiene
-`/dashboard/calendario`, `/dashboard/notas`, `/dashboard/overview` ni
-`/dashboard/clients`, y usa autenticación de Supabase, mientras que el sitio en
-vivo usa Clerk (`clerk.amazingsolutions.ca`) y es un "Next Shadcn Dashboard
-Starter". **Falta encontrar dónde vive ese código** — anótalo aquí en cuanto se
-sepa, porque sin eso no se puede arreglar nada de ese dashboard.
+`amazing-business-hub`. Su código vive en **`samyprez/amazing-solutions-crm`**
+(repo privado de GitHub) — localizado el 28-nov-2026 buscando proyectos con
+Clerk en el PC y confirmado porque `/auth/sign-in` del sitio vivo responde y
+el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
 
 ---
 
@@ -224,6 +222,9 @@ sepa, porque sin eso no se puede arreglar nada de ese dashboard.
    vuelo DM 5862 es 7:15–11:45 PM y se muestra 23:15–3:45. Además del display,
    esto va a agrupar mal por fecha los eventos de la noche. Falta forzar
    `America/Toronto` al renderizar.
+   **Fix listo (28-nov-2026):** rama `fix/calendario-timezone` en
+   `amazing-solutions-crm` (horas, agrupación y Hoy/Mañana ancladas a
+   America/Toronto). Pendiente de mergear a `main` con el OK de Samuel.
 
 2. **Prefetches de Next.js devolviendo 503** en el dashboard nuevo (las URLs
    `?_rsc=...` de casi todas las secciones). Las páginas cargan bien al hacer
