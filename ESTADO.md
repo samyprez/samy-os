@@ -222,9 +222,10 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
    vuelo DM 5862 es 7:15–11:45 PM y se muestra 23:15–3:45. Además del display,
    esto va a agrupar mal por fecha los eventos de la noche. Falta forzar
    `America/Toronto` al renderizar.
-   **Fix listo (28-nov-2026):** rama `fix/calendario-timezone` en
+   **RESUELTO (28-nov-2026):** rama `fix/calendario-timezone` en
    `amazing-solutions-crm` (horas, agrupación y Hoy/Mañana ancladas a
-   America/Toronto). Pendiente de mergear a `main` con el OK de Samuel.
+   America/Toronto), mergeada a `main` con el OK de Samuel (commit 1b2943a,
+   desplegada por Vercel).
 
 2. **Prefetches de Next.js devolviendo 503** en el dashboard nuevo (las URLs
    `?_rsc=...` de casi todas las secciones). Las páginas cargan bien al hacer
