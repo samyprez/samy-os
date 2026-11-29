@@ -125,7 +125,10 @@ async function stripeGet(path: string) {
   if (!key) throw new Error("Stripe no está configurado (STRIPE_SECRET_KEY)");
   const r = await getJson(`https://api.stripe.com/v1/${path}`, { Authorization: `Bearer ${key}` });
   if (r.status === 401 || r.status === 403) throw new Error(`Stripe: la clave no tiene permiso de lectura para ${path.split("?")[0]}`);
-  if (!r.ok) throw new Error(`Stripe HTTP ${r.status}`);
+  if (!r.ok) {
+    const detail = (r.body as { error?: { message?: string } } | null)?.error?.message;
+    throw new Error(`Stripe HTTP ${r.status}${detail ? `: ${String(detail).slice(0, 200)}` : ""}`);
+  }
   return (r.body?.data ?? []) as Array<Record<string, unknown>>;
 }
 
