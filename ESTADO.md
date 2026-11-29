@@ -307,6 +307,20 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
      de Meta Business). Con remitente registrado no hay join ni caducidad, y
      con plantillas aprobadas el resumen diario sale aunque la ventana de
      24 h esté cerrada. Es un paso de pago: decisión de Samuel.
+   **ARREGLO REAL HECHO (28-nov-2026):** cuenta Twilio con upgrade a Full y
+   remitente de WhatsApp registrado vía Meta embedded signup: número de Twilio
+   de la cuenta, display name "Amazing Solutions", WABA "Amazing Solutions"
+   bajo el portfolio de Meta "amazing skoolie". Estado en Console → Messaging
+   → Senders → WhatsApp senders: **Online**, 80 MPS. `TWILIO_WHATSAPP_FROM`
+   en Vercel apunta al número registrado (ya no al sandbox) y producción
+   responde `sender_mode: "registered_sender"` (verificado vía
+   `connector_status` tras el redeploy 03dd093). Ya no hay join ni caducidad
+   de 72 h. Meta revisa el display name (hasta 5 días hábiles); mientras,
+   quality rating sale "Unavailable" — normal en remitentes nuevos.
+   **Pendiente:** prueba de envío real al WhatsApp de Samuel (necesita
+   ventana de 24 h abierta: que Samuel escriba primero al número registrado)
+   y plantilla aprobada en Content Template Builder para que el resumen
+   diario salga con la ventana cerrada.
 
 
 ## Copias de seguridad
