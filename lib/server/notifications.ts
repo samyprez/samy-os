@@ -12,7 +12,7 @@ import {
 } from "@/lib/server/twilio-whatsapp";
 import { missingWhatsAppEnvVars, sendWhatsAppText, whatsappConfigured } from "@/lib/server/whatsapp";
 import { priorityPrefix, renderTemplate, templateNames } from "@/lib/server/notification-formatters";
-import { applyTwilioStatus, maskPhone, recordTwilioOutbound } from "@/lib/server/whatsapp-inbox";
+import { applyTwilioStatus, lastInboundAt, maskPhone, recordTwilioOutbound } from "@/lib/server/whatsapp-inbox";
 import { gmailConfigured, sendEmail } from "@/lib/server/gmail";
 
 /**
@@ -535,6 +535,12 @@ export async function sendWhatsAppNotification(input: NotificationRequest): Prom
         ) as Record<string, string>)
       : undefined;
 
+  // Plantilla de respaldo (TWILIO_CONTENT_SID, p. ej. resumen_diario_samy_os):
+  // solo se usa cuando el que llama no trae content_sid Y la ventana de 24 h
+  // del destinatario está cerrada — texto libre fallaría con 63016. Dentro de
+  // la ventana el aviso sigue saliendo como texto normal.
+  const fallbackContentSid = process.env.TWILIO_CONTENT_SID?.trim() || undefined;
+
   // Los nombres de los campos, no su contenido: basta para saber si el que
   // llama mandó la plantilla vacía, y el texto del aviso sigue sin tocar el log.
   if (input.template != null) {
@@ -564,7 +570,21 @@ export async function sendWhatsAppNotification(input: NotificationRequest): Prom
     }
 
     try {
-      const sent = await sendViaProvider(provider, to, body, { contentSid, contentVariables });
+      let sendContentSid = contentSid;
+      let sendContentVariables = contentVariables;
+      if (!sendContentSid && fallbackContentSid && provider === "twilio") {
+        const inbound = await lastInboundAt(to).catch(() => null);
+        const windowOpen = inbound ? Date.now() - new Date(inbound.at).getTime() < 24 * 60 * 60 * 1000 : false;
+        if (!windowOpen) {
+          sendContentSid = fallbackContentSid;
+          sendContentVariables = {
+            "1": new Intl.DateTimeFormat("es", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Toronto" }).format(new Date()),
+            "2": body,
+          };
+          log({ event: "template_fallback", source, provider, to, status: "window_closed" });
+        }
+      }
+      const sent = await sendViaProvider(provider, to, body, { contentSid: sendContentSid, contentVariables: sendContentVariables });
       rememberSend(dedupeKey, Date.now());
       log({ event: "sent", source, provider, to, status: sent.status, sid: sent.sid });
       if (provider === "twilio" && sent.sid) {
