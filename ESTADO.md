@@ -241,8 +241,10 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
    con `NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'`; sin esa variable en
    Vercel, el botón "Ver Dashboard" apunta a localhost. El fix (fallback a
    `https://app.amazingsolutions.ca`, `SITE_URL` en `src/lib/email`) está en la
-   rama `fix/enlaces-correos` de `amazing-solutions-crm`, pendiente de mergear
-   a `main` con el OK de Samuel. Alternativa/refuerzo: definir
+   rama `fix/enlaces-correos` de `amazing-solutions-crm`, **mergeada a `main`
+   con el OK de Samuel (commit 21002c4, desplegada por Vercel) — RESUELTO**.
+   La próxima alerta diaria (9 AM) debe traer el botón apuntando al dominio
+   real. Refuerzo opcional: definir
    `NEXT_PUBLIC_SITE_URL=https://app.amazingsolutions.ca` en Vercel.
 
 4. **La pantalla de `samy-os-seven.vercel.app/dashboard` quedó desconectada.**
