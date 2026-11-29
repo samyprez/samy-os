@@ -265,8 +265,8 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
    e1ef079+). Verificado contra producción: overview devuelve los datos reales
    del Hub (8 tareas activas, 50 clientes, 7 notas, 25 eventos de Google
    Calendar). Borrar solo existe para eventos; clientes/tareas/notas/marcas se
-   gestionan en el Hub. `VoiceCommand.tsx` todavía referencia las tablas viejas
-   pero no se usa en ninguna página (código muerto).
+   gestionan en el Hub. `VoiceCommand.tsx` (código muerto que referenciaba las
+   tablas viejas) fue borrado el mismo día.
 
 5. **El resumen diario de WhatsApp falla desde el 10-nov-2026 — causa
    confirmada el 28-nov en la consola de Twilio:** la cuenta está en **Trial**

@@ -30,6 +30,7 @@ import {
   updateHubClient,
   updateHubProject,
 } from "@/lib/server/hub";
+import { runReadOperation } from "@/lib/server/mcp-read";
 
 // Shared by /api/chatgpt (ChatGPT Actions, static bearer token) and
 // /api/dashboard (the browser, signed-in Samy OS session). Both authenticate
@@ -67,7 +68,8 @@ export type Operation =
   | "list_hub_clients"
   | "list_invoices"
   | "create_invoice"
-  | "confirm_invoice";
+  | "confirm_invoice"
+  | "connector_status";
 
 export type GatewayInput = {
   operation?: Operation;
@@ -603,6 +605,14 @@ export async function runGatewayOperation(input: GatewayInput, admin?: SupabaseC
   if (operation === "list_invoices") {
     const invoices = await listHubInvoices({ status: input.status, query: input.query });
     return NextResponse.json({ ok: true, invoices });
+  }
+
+  if (operation === "connector_status") {
+    // El mismo diagnóstico que ya existe detrás del MCP (mcp-read), expuesto
+    // aquí para que la GPT Action y el dashboard puedan responder "¿cómo están
+    // mis integraciones?" sin el OAuth del MCP. Solo lectura: no envía nada.
+    const report = await runReadOperation({ operation: "connector_status" });
+    return NextResponse.json({ ...report, interface: "gateway" });
   }
 
   return NextResponse.json({ ok: false, error: `Unsupported operation: ${operation}` }, { status: 400 });
