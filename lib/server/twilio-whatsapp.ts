@@ -72,7 +72,11 @@ export class TwilioSendError extends Error {
  */
 function hintForTwilioCode(code: number | null): string | null {
   switch (code) {
+    // 63015 es el rechazo del Sandbox (destinatario no unido / join caducado),
+    // no la ventana de 24h — confirmado en vivo el 28-nov-2026 (ver ESTADO.md).
     case 63015:
+    case 63024:
+      return "El destinatario no está unido al Sandbox de Twilio (el join caduca a las 72h): debe reenviar 'join <código>' al +1 415 523 8886 por WhatsApp.";
     case 63016:
       return "Fuera de la ventana de 24 horas de WhatsApp: hay que enviar una plantilla aprobada (content_sid) en vez de texto libre.";
     case 63007:
@@ -86,8 +90,6 @@ function hintForTwilioCode(code: number | null): string | null {
       return "Número de destino inválido para WhatsApp.";
     case 20003:
       return "Credenciales de Twilio rechazadas: revisa TWILIO_ACCOUNT_SID y TWILIO_AUTH_TOKEN.";
-    case 63024:
-      return "El destinatario no está unido al Sandbox de Twilio: debe enviar el código 'join <palabras>' al número del Sandbox por WhatsApp.";
     default:
       return null;
   }
@@ -160,6 +162,40 @@ export async function sendTwilioWhatsApp(input: TwilioSendInput): Promise<Twilio
     status: typeof parsed.status === "string" ? parsed.status : "queued",
     to: typeof parsed.to === "string" ? parsed.to : channelAddress(input.to),
     from: typeof parsed.from === "string" ? parsed.from : (from ?? null),
+  };
+}
+
+export type TwilioMessageStatus = {
+  sid: string;
+  status: string;
+  errorCode: number | null;
+  errorMessage: string | null;
+};
+
+/**
+ * Estado real de un mensaje ya aceptado. Necesario porque el Sandbox rechaza
+ * con 63015 SIN mandar StatusCallback: la única forma de enterarse en el
+ * momento es preguntarle a Twilio por el SID.
+ */
+export async function fetchTwilioMessage(sid: string): Promise<TwilioMessageStatus> {
+  const accountSid = required("TWILIO_ACCOUNT_SID");
+  const authToken = required("TWILIO_AUTH_TOKEN");
+  const base = process.env.TWILIO_API_BASE_URL?.trim() || DEFAULT_API_BASE;
+
+  const res = await fetch(`${base}/2010-04-01/Accounts/${accountSid}/Messages/${encodeURIComponent(sid)}.json`, {
+    headers: { Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString("base64")}` },
+  });
+  const parsed = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const message =
+      (typeof parsed.message === "string" && parsed.message) || `Twilio HTTP ${res.status}`;
+    throw new TwilioSendError(message, res.status, typeof parsed.code === "number" ? parsed.code : null, null);
+  }
+  return {
+    sid,
+    status: typeof parsed.status === "string" ? parsed.status : "unknown",
+    errorCode: typeof parsed.error_code === "number" ? parsed.error_code : null,
+    errorMessage: typeof parsed.error_message === "string" ? parsed.error_message : null,
   };
 }
 

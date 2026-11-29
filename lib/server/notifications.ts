@@ -2,14 +2,18 @@ import "server-only";
 
 import { timingSafeEqual } from "node:crypto";
 import {
+  fetchTwilioMessage,
   missingTwilioEnvVars,
   sendTwilioWhatsApp,
+  TWILIO_SANDBOX_NUMBER,
   TwilioSendError,
   twilioConfigured,
+  twilioSenderMode,
 } from "@/lib/server/twilio-whatsapp";
 import { missingWhatsAppEnvVars, sendWhatsAppText, whatsappConfigured } from "@/lib/server/whatsapp";
 import { priorityPrefix, renderTemplate, templateNames } from "@/lib/server/notification-formatters";
-import { maskPhone, recordTwilioOutbound } from "@/lib/server/whatsapp-inbox";
+import { applyTwilioStatus, maskPhone, recordTwilioOutbound } from "@/lib/server/whatsapp-inbox";
+import { gmailConfigured, sendEmail } from "@/lib/server/gmail";
 
 /**
  * Samy's reusable WhatsApp notification gateway.
@@ -329,6 +333,75 @@ function log(entry: LogEntry) {
   console.log(`[whatsapp-gateway] ${JSON.stringify({ ts: new Date().toISOString(), ...safe })}`);
 }
 
+/* ------------------------------------------------- delivery verification --- */
+
+/**
+ * El Sandbox de Twilio rechaza con 63015 (join caducado) SIN StatusCallback,
+ * así que un envío "aceptado" puede estar muerto y nadie se entera. Tras cada
+ * envío por Twilio se espera unos segundos y se pregunta el estado real del
+ * SID; si ya falló, se corrige la fila, se reporta como fallo al que llamó y
+ * se avisa a Samuel por Gmail (el canal que sí funciona) con el enlace del join.
+ */
+const VERIFY_DELAY_MS = () => numberEnv("NOTIFICATION_VERIFY_DELAY_MS", 4000);
+const FAILED_STATUSES = new Set(["failed", "undelivered", "canceled"]);
+
+function sandboxJoinUrl() {
+  const code = process.env.TWILIO_SANDBOX_JOIN_CODE?.trim();
+  const number = TWILIO_SANDBOX_NUMBER.replace(/\D/g, "");
+  return code
+    ? `https://wa.me/${number}?text=${encodeURIComponent(`join ${code}`)}`
+    : `https://wa.me/${number} (el código está en Twilio Console → Messaging → Try it out)`;
+}
+
+async function verifyTwilioDelivery(sid: string): Promise<{ status: string; errorCode: number | null; errorMessage: string | null } | null> {
+  const delay = VERIFY_DELAY_MS();
+  if (!delay) return null;
+  await new Promise((resolve) => setTimeout(resolve, delay));
+  try {
+    const message = await fetchTwilioMessage(sid);
+    return FAILED_STATUSES.has(message.status)
+      ? { status: message.status, errorCode: message.errorCode, errorMessage: message.errorMessage }
+      : null;
+  } catch {
+    // La verificación es mejor-esfuerzo: si Twilio no contesta, el receipt
+    // normal (StatusCallback) sigue siendo la fuente de verdad.
+    return null;
+  }
+}
+
+async function emailFallbackAlert(source: string, to: string, errorCode: number | null, errorMessage: string | null) {
+  if (!gmailConfigured()) return false;
+  const fallbackTo = process.env.NOTIFICATION_FALLBACK_EMAIL?.trim() || "samyprez@gmail.com";
+  const isSandboxExpiry = errorCode === 63015 || errorCode === 63024;
+  const subject = isSandboxExpiry
+    ? "⚠️ Tus avisos de WhatsApp dejaron de llegar (sandbox caducado)"
+    : `⚠️ Un aviso de WhatsApp no se entregó (error ${errorCode ?? "desconocido"})`;
+  const body = [
+    `El aviso de "${source}" para ${maskPhone(to)} salió aceptado por Twilio pero NO se entregó.`,
+    "",
+    `Error de Twilio: ${errorCode ?? "—"}${errorMessage ? ` — ${errorMessage}` : ""}`,
+    "",
+    ...(isSandboxExpiry
+      ? [
+          "Causa: el join del Sandbox de WhatsApp caduca a las 72 horas.",
+          `Arreglo en 10 segundos — abre este enlace desde tu teléfono y envía el mensaje que trae:`,
+          sandboxJoinUrl(),
+          "",
+          "Arreglo definitivo: terminar la Opción B (upgrade de Twilio + remitente propio); está anotada en ESTADO.md.",
+        ]
+      : ["Revisa Monitor → Logs → Messaging en la consola de Twilio para el detalle."]),
+    "",
+    "— Samy OS (aviso automático: este correo solo sale cuando un WhatsApp falla)",
+  ].join("\n");
+  try {
+    await sendEmail({ to: fallbackTo, subject, body });
+    return true;
+  } catch (error) {
+    log({ event: "fallback_email_failed", source, error: error instanceof Error ? error.message.slice(0, 120) : "unknown" });
+    return false;
+  }
+}
+
 /* ----------------------------------------------------------- the gateway --- */
 
 export type NotificationRequest = {
@@ -500,6 +573,27 @@ export async function sendWhatsAppNotification(input: NotificationRequest): Prom
         await recordTwilioOutbound({ sid: sent.sid, to, from: null, body, status: sent.status, source }).catch((e) =>
           log({ event: "record_failed", source, provider, to, error: e instanceof Error ? e.message.slice(0, 120) : "unknown" }),
         );
+
+        const failure = await verifyTwilioDelivery(sent.sid);
+        if (failure) {
+          await applyTwilioStatus(sent.sid, failure.status, failure.errorCode != null ? String(failure.errorCode) : null).catch(() => {});
+          const emailed = await emailFallbackAlert(source, to, failure.errorCode, failure.errorMessage);
+          log({ event: "delivery_failed", source, provider, to, status: failure.status, sid: sent.sid, code: failure.errorCode, error: emailed ? "fallback_email_sent" : "no_fallback_email" });
+          const isSandbox = failure.errorCode === 63015 || failure.errorCode === 63024;
+          results.push({
+            to,
+            status: "failed",
+            sid: sent.sid,
+            error: failure.errorMessage || `Twilio no entregó el mensaje (${failure.status})`,
+            code: failure.errorCode,
+            hint: isSandbox
+              ? `El join del Sandbox caducó. Reenvía el join desde el teléfono: ${sandboxJoinUrl()}${emailed ? " (también te mandé un correo con el enlace)" : ""}`
+              : twilioSenderMode() === "sandbox"
+                ? "Revisa el estado del Sandbox en la consola de Twilio."
+                : "Revisa Monitor → Logs → Messaging en la consola de Twilio.",
+          });
+          continue;
+        }
       }
       results.push({ to, status: "sent", sid: sent.sid || null });
     } catch (error) {

@@ -15,6 +15,10 @@ import { templateNames } from "@/lib/server/notification-formatters";
 export const runtime = "nodejs";
 // Every request must hit the live provider; nothing here is cacheable.
 export const dynamic = "force-dynamic";
+// La verificación post-envío espera ~4s por destinatario antes de preguntar a
+// Twilio el estado real; con el límite por defecto (10s) dos destinatarios ya
+// rozarían el timeout.
+export const maxDuration = 60;
 
 /**
  * POST /api/notifications/whatsapp
