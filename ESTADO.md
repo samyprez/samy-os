@@ -274,6 +274,12 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
    el callback actualizó la fila en 3 segundos. **El parche caduca a las
    72 h** (próxima caducidad ~1-dic): sin opción B, reenviar el join cada
    3 días.
+   **Red de seguridad (28-nov-2026, commit 2b23817):** el gateway ya no falla
+   en silencio — tras cada envío por Twilio verifica el estado real del SID
+   (espera `NOTIFICATION_VERIFY_DELAY_MS`, 4 s por defecto) y si falló corrige
+   la fila, devuelve el error al que llamó y manda un correo por Gmail a
+   Samuel con el enlace del join (`NOTIFICATION_FALLBACK_EMAIL`, por defecto
+   su Gmail). Cuando el sandbox vuelva a caducar, el aviso llega solo.
    - **Parche (gratis, caduca a las 72 h):** desde el WhatsApp de Samuel,
      enviar `join <código-del-sandbox>` al +1 415 523 8886. El código está en
      Console → Messaging → Try it out → Send a WhatsApp message. Ese mensaje
