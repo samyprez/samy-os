@@ -115,6 +115,20 @@ producción el 28-nov: Gmail, Calendar, Hub, Twilio (auth + envío), **Stripe** 
 `not_configured`; Metricool y Google Ads → `not_implemented`. ChatGPT puede
 responder por voz "¿cómo están mis integraciones?" con esta operación.
 
+### Stripe — lecturas y conciliación (29-nov-2026)
+Solo lectura; los links de pago y las facturas se crean en el Hub (`create_invoice`),
+nunca aquí. Operaciones del gateway/MCP: `list_payments` (con `query` = email o
+nombre, y/o `status`), `list_failed_payments`, `list_refunds`, `reconcile_invoices`.
+La clave de Vercel es la restringida «Samy OS lectura» (`rk_live_…`), con **Read**
+en Payment Intents, Charges and Refunds, Customers, Checkout Sessions e Invoices.
+Si falta uno, `reconcile_invoices` responde `complete: false` y dice cuál.
+
+Trampas que ya costaron tiempo:
+- El Hub guarda `total_amount` en **centavos**; Stripe se normaliza a dólares.
+- La cuenta de Stripe usa la API 2019-05-16 (sin `/search`): las búsquedas fijan `Stripe-Version: 2020-08-27`.
+- Los pagos se ligan a facturas por `metadata.invoice_id` (Invoices de Stripe, Checkout, PaymentIntents), igual que el webhook del Hub.
+- Un correo o aviso nunca prueba un cobro; «vencida sin pago» puede ser un pago por Interac o efectivo.
+
 ---
 
 ## Variables de entorno en Vercel
