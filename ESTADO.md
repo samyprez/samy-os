@@ -129,6 +129,15 @@ Trampas que ya costaron tiempo:
 - Los pagos se ligan a facturas por `metadata.invoice_id` (Invoices de Stripe, Checkout, PaymentIntents), igual que el webhook del Hub.
 - Un correo o aviso nunca prueba un cobro; «vencida sin pago» puede ser un pago por Interac o efectivo.
 
+### WordPress — amazingsolutions.ca conectado (29-nov-2026)
+Lectura verificada con contraseña de aplicación («Samy OS», usuario `kandhal`).
+Vercel: `WP_SITES=amazing`, `WP_AMAZING_URL`, `WP_AMAZING_USER`, `WP_AMAZING_APP_PASSWORD` (secreta).
+Para añadir otro sitio: alias nuevo en `WP_SITES` y sus tres variables `WP_<ALIAS>_*`.
+Trampas: Hostinger Tools trae «Disable application passwords» y lo oculta del perfil
+(se apagó ese interruptor); Jetpack no se pudo instalar porque ese WP es 6.7.12 y
+WordPress.org lo marca incompatible. torontodominicano.com se ve por Jetpack/WordPress.com
+(blog 255646887), no por este conector. Solo lectura: publicar sigue pendiente.
+
 ---
 
 ## Variables de entorno en Vercel
