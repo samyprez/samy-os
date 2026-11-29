@@ -325,9 +325,17 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
    quedó registrado en `whatsapp_messages` (`last_inbound_at` 04:01 UTC).
    Ojo: el primer envío tras registrar dio error 63007 — el canal tarda
    unos minutos en propagarse; el reintento a los ~75 s salió bien.
-   **Pendiente:** plantilla aprobada en Content Template Builder para que el
-   resumen diario salga aunque la ventana de 24 h esté cerrada (mientras
-   tanto, el resumen sale si Samuel escribió al número en las últimas 24 h).
+   **Plantilla de respaldo (28-nov-2026, commit a147a6a):** plantilla
+   `resumen_diario_samy_os` (HX5850a521b41432219653e1d7a45be152, español,
+   texto con fecha {{1}} y cuerpo {{2}}) creada por Samuel a mano en Content
+   Template Builder — la página se congelaba bajo la automatización del
+   navegador, culpa de otra extensión de Chrome, no de Twilio — y enviada a
+   aprobación de Meta. `TWILIO_CONTENT_SID` en Vercel (Production) y el
+   gateway de avisos la usa solo cuando la ventana de 24 h del destinatario
+   está cerrada; dentro de la ventana sigue el texto libre. Cuando Meta la
+   apruebe, el resumen diario llega siempre, sin join, sin ventana.
+   **Pendiente de Meta (no de nosotros):** aprobación de la plantilla y
+   revisión del display name "Amazing Solutions" (hasta 5 días hábiles).
 
 
 ## Copias de seguridad
