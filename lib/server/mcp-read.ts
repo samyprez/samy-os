@@ -59,7 +59,7 @@ export async function runReadOperation(args: Record<string, unknown>, deps = pro
     case "list_refunds": return { ok: true, source: "stripe", ...(await deps.listStripeRefunds(Number(args.limit ?? 10))) };
     case "reconcile_invoices": {
       // Hub (sistema de registro) contra Stripe (pagos reales). Solo lectura.
-      const [invoices, stripe] = await Promise.all([deps.listHubInvoices({}), deps.listStripePaidInvoices()]);
+      const [invoices, stripe] = await Promise.all([deps.listHubInvoices({ limit: 1000 }), deps.listStripePaidInvoices()]);
       const complete = stripe.unreadable.length === 0;
       return {
         ok: true,
@@ -67,7 +67,7 @@ export async function runReadOperation(args: Record<string, unknown>, deps = pro
         complete,
         stripe_sources_unreadable: stripe.unreadable,
         note: complete
-          ? "Un pago cuenta solo si Stripe lo registra con metadata.invoice_id; el Hub revisa hasta 100 facturas."
+          ? "Un pago cuenta solo si Stripe lo registra con metadata.invoice_id; se revisan hasta 1000 facturas del Hub y los últimos 100 pagos de cada fuente de Stripe."
           : `INCOMPLETO: la clave de Stripe no puede leer ${stripe.unreadable.join(", ")}; los pagos hechos por esa vía no aparecen y 'vencida sin pago' puede ser falso. Añade permiso de lectura a esa clave restringida.`,
         ...deps.reconcileInvoices(invoices as never, stripe.paid),
       };

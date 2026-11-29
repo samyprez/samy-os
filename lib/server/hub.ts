@@ -410,7 +410,7 @@ export async function updateHubClient(
   return data;
 }
 
-export async function listHubInvoices(options: { status?: string | null; query?: string | null } = {}) {
+export async function listHubInvoices(options: { status?: string | null; query?: string | null; limit?: number } = {}) {
   let q = getHubAdmin()
     .from("invoices")
     .select("id,client_id,client_name,status,total_amount,currency,due_date,notes,created_at,stripe_payment_link_url,wave_view_url");
@@ -418,7 +418,7 @@ export async function listHubInvoices(options: { status?: string | null; query?:
   if (options.status?.trim()) q = q.eq("status", options.status.trim());
   if (options.query?.trim()) q = q.ilike("client_name", `%${options.query.trim()}%`);
 
-  const { data, error } = await q.order("due_date", { ascending: true, nullsFirst: false }).limit(100);
+  const { data, error } = await q.order("due_date", { ascending: true, nullsFirst: false }).limit(Math.min(Math.max(options.limit ?? 100, 1), 1000));
   if (error) throw new Error(error.message);
   return data ?? [];
 }

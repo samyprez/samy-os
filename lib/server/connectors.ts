@@ -200,7 +200,7 @@ export async function listStripeRefunds(limit = 10) {
 }
 
 export type PaidRecord = { invoice_id: string; amount: number | null; currency: string | null; source: "checkout_session" | "payment_intent" | "stripe_invoice"; stripe_id: string; paid_at: string | null };
-type HubInvoiceRow = { id: string; client_name?: string | null; status?: string | null; total_amount?: number | string | null; currency?: string | null; due_date?: string | null };
+type HubInvoiceRow = { id: string; client_name?: string | null; status?: string | null; total_amount?: number | string | null; currency?: string | null; due_date?: string | null; wave_view_url?: string | null };
 
 /**
  * Cruza facturas del Hub con pagos de Stripe por metadata.invoice_id. Función
@@ -220,7 +220,7 @@ export function reconcileInvoices(invoices: HubInvoiceRow[], paid: PaidRecord[],
     const status = String(inv.status ?? "").toLowerCase();
     const hit = byInvoice.get(inv.id);
     const total = inv.total_amount === null || inv.total_amount === undefined ? null : Number(inv.total_amount);
-    const row = { invoice_id: inv.id, client: inv.client_name ?? null, hub_status: inv.status ?? null, hub_total: total, due_date: inv.due_date ?? null };
+    const row = { invoice_id: inv.id, client: inv.client_name ?? null, hub_status: inv.status ?? null, hub_total: total, due_date: inv.due_date ?? null, legacy_wave: Boolean(inv.wave_view_url) };
     if (hit && status !== "paid") stripe_paid_hub_open.push({ ...row, stripe: hit });
     if (hit && total !== null && hit.amount !== null && Math.abs(hit.amount - total) > 0.01) amount_mismatch.push({ ...row, stripe: hit });
     if (!hit && !closed.has(status) && inv.due_date && inv.due_date < today) overdue_unpaid.push(row);
