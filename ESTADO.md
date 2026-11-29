@@ -230,9 +230,20 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
 2. **Prefetches de Next.js devolviendo 503** en el dashboard nuevo (las URLs
    `?_rsc=...` de casi todas las secciones). Las páginas cargan bien al hacer
    clic, así que no es urgente, pero está ahí.
+   **Intento del 28-nov-2026:** sin sesión no se reproduce (Clerk devuelve 404
+   en rutas protegidas). Hace falta reproducirlo con la sesión de Samuel
+   (DevTools → Network, filtrar `_rsc`) para ver el error real del 503.
 
 3. **Nota propia de Samuel, "🔥 FIX THIS":** las alertas llegan al correo pero
    al hacer clic no llevan al dashboard.
+   **Causa encontrada y fix listo (28-nov-2026):** los correos (alertas diarias
+   del cron `follow-up` y correos a clientes de `email/send`) arman sus enlaces
+   con `NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'`; sin esa variable en
+   Vercel, el botón "Ver Dashboard" apunta a localhost. El fix (fallback a
+   `https://app.amazingsolutions.ca`, `SITE_URL` en `src/lib/email`) está en la
+   rama `fix/enlaces-correos` de `amazing-solutions-crm`, pendiente de mergear
+   a `main` con el OK de Samuel. Alternativa/refuerzo: definir
+   `NEXT_PUBLIC_SITE_URL=https://app.amazingsolutions.ca` en Vercel.
 
 4. **La pantalla de `samy-os-seven.vercel.app/dashboard` quedó desconectada.**
    Muestra Eventos 0 y 3 clientes de prueba porque lee las tablas retiradas.
