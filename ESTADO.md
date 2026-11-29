@@ -238,6 +238,14 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
    Muestra Eventos 0 y 3 clientes de prueba porque lee las tablas retiradas.
    La ruta `/api/dashboard` ya existe con el cerebro correcto; falta migrar la
    UI a usarla.
+   **RESUELTO (28-nov-2026):** `SamyOSApp.tsx` ya no toca las tablas retiradas
+   ni siembra datos de prueba: carga por el gateway (overview + list_tasks +
+   list_brands + list_health) y escribe con operaciones del gateway (commits
+   e1ef079+). Verificado contra producción: overview devuelve los datos reales
+   del Hub (8 tareas activas, 50 clientes, 7 notas, 25 eventos de Google
+   Calendar). Borrar solo existe para eventos; clientes/tareas/notas/marcas se
+   gestionan en el Hub. `VoiceCommand.tsx` todavía referencia las tablas viejas
+   pero no se usa en ninguna página (código muerto).
 
 5. **El resumen diario de WhatsApp falla desde el 10-nov-2026 — causa
    confirmada el 28-nov en la consola de Twilio:** la cuenta está en **Trial**

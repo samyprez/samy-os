@@ -21,7 +21,7 @@ type EmailDetail = EmailSummary & { body:string; truncated:boolean };
 
 const nav = [["Dashboard",LayoutDashboard],["Clientes",Users],["Pendientes",ClipboardList],["Calendario",CalendarDays],["Marcas",Store],["Notas",NotebookPen],["Salud",HeartPulse],["Email",Mail]] as const;
 
-const STATUS_LABEL:Record<string,string> = { pending:"Pendiente", in_progress:"En progreso", monthly:"Mensual", urgent:"Urgente", completed:"Completado" };
+const STATUS_LABEL:Record<string,string> = { pending:"Pendiente", in_progress:"En progreso", monthly:"Mensual", urgent:"Urgente", completed:"Completado", delayed:"Atrasado" };
 const statusLabel=(s:string|null)=>STATUS_LABEL[s??""]??(s||"—");
 const TZ="America/Toronto";
 const eventWhen=(e:EventItem)=>{
