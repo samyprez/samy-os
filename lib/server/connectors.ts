@@ -219,7 +219,8 @@ export function reconcileInvoices(invoices: HubInvoiceRow[], paid: PaidRecord[],
   for (const inv of invoices) {
     const status = String(inv.status ?? "").toLowerCase();
     const hit = byInvoice.get(inv.id);
-    const total = inv.total_amount === null || inv.total_amount === undefined ? null : Number(inv.total_amount);
+    // El Hub guarda total_amount en centavos; Stripe aquí ya viene en dólares.
+    const total = inv.total_amount === null || inv.total_amount === undefined ? null : Number(inv.total_amount) / 100;
     const row = { invoice_id: inv.id, client: inv.client_name ?? null, hub_status: inv.status ?? null, hub_total: total, due_date: inv.due_date ?? null, legacy_wave: Boolean(inv.wave_view_url) };
     if (hit && status !== "paid") stripe_paid_hub_open.push({ ...row, stripe: hit });
     if (hit && total !== null && hit.amount !== null && Math.abs(hit.amount - total) > 0.01) amount_mismatch.push({ ...row, stripe: hit });

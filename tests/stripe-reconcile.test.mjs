@@ -15,33 +15,33 @@ const NOW = new Date('2026-11-29T12:00:00Z');
 const paid = (invoice_id, amount) => ({ invoice_id, amount, currency: 'cad', source: 'checkout_session', stripe_id: 'cs_' + invoice_id, paid_at: null });
 
 test('pagada en Stripe pero abierta en el Hub se marca para corregir', () => {
-  const r = reconcileInvoices([{ id: 'a', status: 'sent', total_amount: 100, due_date: '2026-12-31' }], [paid('a', 100)], NOW);
+  const r = reconcileInvoices([{ id: 'a', status: 'sent', total_amount: 10000, due_date: '2026-12-31' }], [paid('a', 100)], NOW);
   assert.equal(r.stripe_paid_hub_open.length, 1);
   assert.equal(r.amount_mismatch.length, 0);
 });
 
 test('pagada en ambos lados no genera alertas', () => {
-  const r = reconcileInvoices([{ id: 'a', status: 'paid', total_amount: 100, due_date: '2026-01-01' }], [paid('a', 100)], NOW);
+  const r = reconcileInvoices([{ id: 'a', status: 'paid', total_amount: 10000, due_date: '2026-01-01' }], [paid('a', 100)], NOW);
   assert.deepEqual([r.stripe_paid_hub_open.length, r.amount_mismatch.length, r.overdue_unpaid.length], [0, 0, 0]);
 });
 
 test('monto distinto entre Hub y Stripe se reporta', () => {
-  const r = reconcileInvoices([{ id: 'a', status: 'paid', total_amount: 100, due_date: null }], [paid('a', 90)], NOW);
+  const r = reconcileInvoices([{ id: 'a', status: 'paid', total_amount: 10000, due_date: null }], [paid('a', 90)], NOW);
   assert.equal(r.amount_mismatch.length, 1);
 });
 
 test('vencida sin pago aparece; borrador, cancelada y no vencida no', () => {
   const r = reconcileInvoices([
-    { id: 'v', status: 'sent', total_amount: 50, due_date: '2026-11-01' },
-    { id: 'd', status: 'draft', total_amount: 50, due_date: '2026-11-01' },
-    { id: 'c', status: 'cancelled', total_amount: 50, due_date: '2026-11-01' },
-    { id: 'f', status: 'sent', total_amount: 50, due_date: '2026-12-15' },
+    { id: 'v', status: 'sent', total_amount: 5000, due_date: '2026-11-01' },
+    { id: 'd', status: 'draft', total_amount: 5000, due_date: '2026-11-01' },
+    { id: 'c', status: 'cancelled', total_amount: 5000, due_date: '2026-11-01' },
+    { id: 'f', status: 'sent', total_amount: 5000, due_date: '2026-12-15' },
   ], [], NOW);
   assert.deepEqual(r.overdue_unpaid.map((x) => x.invoice_id), ['v']);
 });
 
 test('una factura pagada en Stripe no cuenta como vencida', () => {
-  const r = reconcileInvoices([{ id: 'v', status: 'sent', total_amount: 50, due_date: '2026-11-01' }], [paid('v', 50)], NOW);
+  const r = reconcileInvoices([{ id: 'v', status: 'sent', total_amount: 5000, due_date: '2026-11-01' }], [paid('v', 50)], NOW);
   assert.equal(r.overdue_unpaid.length, 0);
 });
 
