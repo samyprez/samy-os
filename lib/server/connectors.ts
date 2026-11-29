@@ -192,7 +192,7 @@ export async function listStripeRefunds(limit = 10) {
   };
 }
 
-export type PaidRecord = { invoice_id: string; amount: number | null; currency: string | null; source: "checkout_session" | "payment_intent"; stripe_id: string; paid_at: string | null };
+export type PaidRecord = { invoice_id: string; amount: number | null; currency: string | null; source: "checkout_session" | "payment_intent" | "stripe_invoice"; stripe_id: string; paid_at: string | null };
 type HubInvoiceRow = { id: string; client_name?: string | null; status?: string | null; total_amount?: number | string | null; currency?: string | null; due_date?: string | null };
 
 /**
@@ -223,9 +223,20 @@ export function reconcileInvoices(invoices: HubInvoiceRow[], paid: PaidRecord[],
 }
 
 /** Pagos Stripe con metadata.invoice_id (sesiones de Checkout y PaymentIntents). */
-export async function listStripePaidInvoices(): Promise<PaidRecord[]> {
-  const [sessions, intents] = await Promise.all([stripeGet("checkout/sessions?limit=100"), stripeGet("payment_intents?limit=100")]);
+export async function listStripePaidInvoices(): Promise<{ paid: PaidRecord[]; unreadable: string[] }> {
+  // El Hub liga el pago de dos maneras: Invoices de Stripe (metadata.invoice_id
+  // en la factura) y links de pago (metadata en la sesión). Cada fuente se lee
+  // por separado: si la clave restringida no cubre una, se dice cuál faltó en
+  // vez de fallar entero o, peor, dar un cruce incompleto sin avisar.
+  const sources = ["checkout/sessions?limit=100", "payment_intents?limit=100", "invoices?status=paid&limit=100"] as const;
+  const settled = await Promise.allSettled(sources.map((s) => stripeGet(s)));
+  const unreadable = sources.filter((_, i) => settled[i].status === "rejected").map((s) => s.split("?")[0]);
+  const [sessions, intents, stripeInvoices] = settled.map((r) => (r.status === "fulfilled" ? r.value : []));
   const out: PaidRecord[] = [];
+  for (const inv of stripeInvoices) {
+    const id = (inv.metadata as Record<string, string> | undefined)?.invoice_id;
+    if (id && inv.status === "paid") out.push({ invoice_id: id, amount: cents(inv.amount_paid), currency: (inv.currency as string) ?? null, source: "stripe_invoice", stripe_id: String(inv.id), paid_at: stamp((inv.status_transitions as Record<string, unknown> | undefined)?.paid_at ?? inv.created) });
+  }
   for (const s of sessions) {
     const id = (s.metadata as Record<string, string> | undefined)?.invoice_id;
     if (id && s.payment_status === "paid") out.push({ invoice_id: id, amount: cents(s.amount_total), currency: (s.currency as string) ?? null, source: "checkout_session", stripe_id: String(s.id), paid_at: stamp(s.created) });
@@ -234,7 +245,7 @@ export async function listStripePaidInvoices(): Promise<PaidRecord[]> {
     const id = (p.metadata as Record<string, string> | undefined)?.invoice_id;
     if (id && p.status === "succeeded") out.push({ invoice_id: id, amount: cents(p.amount_received), currency: (p.currency as string) ?? null, source: "payment_intent", stripe_id: String(p.id), paid_at: stamp(p.created) });
   }
-  return out;
+  return { paid: out, unreadable };
 }
 
 /* -------------------------------------------------------- Hostinger ------ */
