@@ -106,6 +106,15 @@ diseño: la ventana de 24 h (fuera de ella solo plantillas aprobadas) y los
 webhooks que se reintentan, así que los handlers son idempotentes y responden
 200 rápido. Webhook en `app/api/whatsapp/webhook/route.ts`.
 
+### Registro de conectores — `connector_status` (28-nov-2026)
+La operación `connector_status` (antes solo en el MCP) ahora responde también
+por el gateway (`/api/chatgpt` y `/api/dashboard`, commit e70b619): prueba cada
+integración con una lectura real, no mirando claves. Estado verificado en
+producción el 28-nov: Gmail, Calendar, Hub, Twilio (auth + envío), **Stripe** y
+**Hostinger cuenta 1** → `read_verified`; Hostinger 2 y WordPress →
+`not_configured`; Metricool y Google Ads → `not_implemented`. ChatGPT puede
+responder por voz "¿cómo están mis integraciones?" con esta operación.
+
 ---
 
 ## Variables de entorno en Vercel
