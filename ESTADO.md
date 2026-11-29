@@ -233,6 +233,14 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
    **Intento del 28-nov-2026:** sin sesión no se reproduce (Clerk devuelve 404
    en rutas protegidas). Hace falta reproducirlo con la sesión de Samuel
    (DevTools → Network, filtrar `_rsc`) para ver el error real del 503.
+   **CERRADO (28-nov-2026):** reproducido el escenario con la sesión real de
+   Samuel vía Claude in Chrome: navegación cliente por todas las secciones del
+   dashboard (clients, calendario, overview, projects, invoices, growth,
+   email-marketing, services, link-payments, subscriptions, payroll, settings
+   + 22 prefetches de fichas de clientes). 37 peticiones `?_rsc=` y **todas
+   devolvieron 200** — cero 503. Los 503 de la auditoría del 8-nov fueron
+   transitorios (o quedaron arreglados por los deploys posteriores). Si
+   reaparecen: DevTools → Network, filtrar `_rsc`, y anotar la respuesta.
 
 3. **Nota propia de Samuel, "🔥 FIX THIS":** las alertas llegan al correo pero
    al hacer clic no llevan al dashboard.
