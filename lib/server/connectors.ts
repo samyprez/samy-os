@@ -116,6 +116,127 @@ export async function listStripePayments(limit = 10) {
   };
 }
 
+/* ---------------------------------------- Stripe: lecturas ampliadas ------ */
+// Solo GET. Los links de pago y las facturas se crean en el Hub (create_invoice
+// ya genera el link con metadata.invoice_id); aquí no se duplica esa lógica.
+
+async function stripeGet(path: string) {
+  const key = env("STRIPE_SECRET_KEY");
+  if (!key) throw new Error("Stripe no está configurado (STRIPE_SECRET_KEY)");
+  const r = await getJson(`https://api.stripe.com/v1/${path}`, { Authorization: `Bearer ${key}` });
+  if (r.status === 401 || r.status === 403) throw new Error(`Stripe: la clave no tiene permiso de lectura para ${path.split("?")[0]}`);
+  if (!r.ok) throw new Error(`Stripe HTTP ${r.status}`);
+  return (r.body?.data ?? []) as Array<Record<string, unknown>>;
+}
+
+const cents = (n: unknown) => (typeof n === "number" ? n / 100 : null);
+const stamp = (n: unknown) => (typeof n === "number" ? new Date(n * 1000).toISOString() : null);
+const lim = (n: number, max = 25) => Math.min(Math.max(Math.trunc(n) || 10, 1), max);
+
+function paymentRow(p: Record<string, unknown>) {
+  return {
+    id: p.id,
+    amount: cents(p.amount),
+    amount_received: cents(p.amount_received),
+    currency: p.currency,
+    status: p.status,
+    description: p.description ?? null,
+    customer: p.customer ?? null,
+    invoice_id: (p.metadata as Record<string, string> | undefined)?.invoice_id ?? null,
+    livemode: p.livemode,
+    created: stamp(p.created),
+  };
+}
+
+/** Pagos filtrados por cliente (email o nombre) y/o estado. */
+export async function searchStripePayments(opts: { query?: string; status?: string; limit?: number } = {}) {
+  const limit = lim(opts.limit ?? 10);
+  const q = opts.query?.trim();
+  let customers: Array<Record<string, unknown>> = [];
+  let rows: Array<Record<string, unknown>> = [];
+  if (q) {
+    const term = q.replace(/'/g, "");
+    const search = term.includes("@") ? `email:'${term}'` : `name~'${term}'`;
+    customers = await stripeGet(`customers/search?limit=3&query=${encodeURIComponent(search)}`);
+    for (const c of customers) rows.push(...(await stripeGet(`payment_intents?limit=${limit}&customer=${encodeURIComponent(String(c.id))}`)));
+  } else {
+    rows = await stripeGet(`payment_intents?limit=${limit}`);
+  }
+  const wanted = opts.status?.trim();
+  if (wanted) rows = rows.filter((p) => p.status === wanted);
+  rows.sort((a, b) => Number(b.created ?? 0) - Number(a.created ?? 0));
+  return {
+    mode: stripeMode(),
+    matched_customers: customers.map((c) => ({ id: c.id, name: c.name ?? null, email: c.email ?? null })),
+    payments: rows.slice(0, limit).map(paymentRow),
+  };
+}
+
+/** Cobros que Stripe rechazó, con el motivo. Sin datos de tarjeta. */
+export async function listStripeFailedCharges(limit = 10) {
+  const rows = await stripeGet("charges?limit=50");
+  return {
+    mode: stripeMode(),
+    failed: rows
+      .filter((c) => c.status === "failed")
+      .slice(0, lim(limit))
+      .map((c) => ({ id: c.id, amount: cents(c.amount), currency: c.currency, failure_code: c.failure_code ?? null, failure_message: c.failure_message ?? null, customer: c.customer ?? null, created: stamp(c.created) })),
+  };
+}
+
+export async function listStripeRefunds(limit = 10) {
+  const rows = await stripeGet(`refunds?limit=${lim(limit)}`);
+  return {
+    mode: stripeMode(),
+    refunds: rows.map((r) => ({ id: r.id, amount: cents(r.amount), currency: r.currency, status: r.status, reason: r.reason ?? null, payment_intent: r.payment_intent ?? null, created: stamp(r.created) })),
+  };
+}
+
+export type PaidRecord = { invoice_id: string; amount: number | null; currency: string | null; source: "checkout_session" | "payment_intent"; stripe_id: string; paid_at: string | null };
+type HubInvoiceRow = { id: string; client_name?: string | null; status?: string | null; total_amount?: number | string | null; currency?: string | null; due_date?: string | null };
+
+/**
+ * Cruza facturas del Hub con pagos de Stripe por metadata.invoice_id. Función
+ * pura (sin red) para poder probarla. Un correo o un estado "sent" nunca se
+ * toma como cobro: solo un pago de Stripe con ese invoice_id.
+ */
+export function reconcileInvoices(invoices: HubInvoiceRow[], paid: PaidRecord[], now = new Date()) {
+  const byInvoice = new Map<string, PaidRecord>();
+  for (const p of paid) if (!byInvoice.has(p.invoice_id)) byInvoice.set(p.invoice_id, p);
+  const ids = new Set(invoices.map((i) => i.id));
+  const closed = new Set(["paid", "draft", "cancelled", "canceled", "void"]);
+  const today = now.toISOString().slice(0, 10);
+  const stripe_paid_hub_open: unknown[] = [];
+  const amount_mismatch: unknown[] = [];
+  const overdue_unpaid: unknown[] = [];
+  for (const inv of invoices) {
+    const status = String(inv.status ?? "").toLowerCase();
+    const hit = byInvoice.get(inv.id);
+    const total = inv.total_amount === null || inv.total_amount === undefined ? null : Number(inv.total_amount);
+    const row = { invoice_id: inv.id, client: inv.client_name ?? null, hub_status: inv.status ?? null, hub_total: total, due_date: inv.due_date ?? null };
+    if (hit && status !== "paid") stripe_paid_hub_open.push({ ...row, stripe: hit });
+    if (hit && total !== null && hit.amount !== null && Math.abs(hit.amount - total) > 0.01) amount_mismatch.push({ ...row, stripe: hit });
+    if (!hit && !closed.has(status) && inv.due_date && inv.due_date < today) overdue_unpaid.push(row);
+  }
+  const stripe_paid_not_in_hub_window = paid.filter((p) => !ids.has(p.invoice_id));
+  return { stripe_paid_hub_open, amount_mismatch, overdue_unpaid, stripe_paid_not_in_hub_window };
+}
+
+/** Pagos Stripe con metadata.invoice_id (sesiones de Checkout y PaymentIntents). */
+export async function listStripePaidInvoices(): Promise<PaidRecord[]> {
+  const [sessions, intents] = await Promise.all([stripeGet("checkout/sessions?limit=100"), stripeGet("payment_intents?limit=100")]);
+  const out: PaidRecord[] = [];
+  for (const s of sessions) {
+    const id = (s.metadata as Record<string, string> | undefined)?.invoice_id;
+    if (id && s.payment_status === "paid") out.push({ invoice_id: id, amount: cents(s.amount_total), currency: (s.currency as string) ?? null, source: "checkout_session", stripe_id: String(s.id), paid_at: stamp(s.created) });
+  }
+  for (const p of intents) {
+    const id = (p.metadata as Record<string, string> | undefined)?.invoice_id;
+    if (id && p.status === "succeeded") out.push({ invoice_id: id, amount: cents(p.amount_received), currency: (p.currency as string) ?? null, source: "payment_intent", stripe_id: String(p.id), paid_at: stamp(p.created) });
+  }
+  return out;
+}
+
 /* -------------------------------------------------------- Hostinger ------ */
 
 /** Two accounts, each with its own API token and the sites it hosts. */

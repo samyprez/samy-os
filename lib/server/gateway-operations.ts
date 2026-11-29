@@ -69,7 +69,12 @@ export type Operation =
   | "list_invoices"
   | "create_invoice"
   | "confirm_invoice"
-  | "connector_status";
+  | "connector_status"
+  // Stripe, solo lectura (los cobros se crean en el Hub, no aquí).
+  | "list_payments"
+  | "list_failed_payments"
+  | "list_refunds"
+  | "reconcile_invoices";
 
 export type GatewayInput = {
   operation?: Operation;
@@ -605,6 +610,21 @@ export async function runGatewayOperation(input: GatewayInput, admin?: SupabaseC
   if (operation === "list_invoices") {
     const invoices = await listHubInvoices({ status: input.status, query: input.query });
     return NextResponse.json({ ok: true, invoices });
+  }
+
+  if (operation === "list_payments" || operation === "list_failed_payments" || operation === "list_refunds" || operation === "reconcile_invoices") {
+    try {
+      const report = await runReadOperation({
+        operation,
+        ...(input.query ? { query: input.query } : {}),
+        ...(input.status ? { status: input.status } : {}),
+        ...(input.limit ? { limit: input.limit } : {}),
+      });
+      return NextResponse.json({ ...report, interface: "gateway" });
+    } catch (e) {
+      // Los mensajes de Stripe ya vienen sin claves ni datos de tarjeta.
+      return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : "Stripe no respondió" }, { status: 502 });
+    }
   }
 
   if (operation === "connector_status") {
