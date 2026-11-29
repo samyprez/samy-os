@@ -123,7 +123,11 @@ export async function listStripePayments(limit = 10) {
 async function stripeGet(path: string) {
   const key = env("STRIPE_SECRET_KEY");
   if (!key) throw new Error("Stripe no está configurado (STRIPE_SECRET_KEY)");
-  const r = await getJson(`https://api.stripe.com/v1/${path}`, { Authorization: `Bearer ${key}` });
+  // La cuenta usa la API 2019-05-16, que no admite /search: solo esas llamadas
+  // fijan una versión posterior; el resto sigue con la versión de la cuenta.
+  const headers: Record<string, string> = { Authorization: `Bearer ${key}` };
+  if (path.includes("/search")) headers["Stripe-Version"] = "2020-08-27";
+  const r = await getJson(`https://api.stripe.com/v1/${path}`, headers);
   if (r.status === 401 || r.status === 403) throw new Error(`Stripe: la clave no tiene permiso de lectura para ${path.split("?")[0]}`);
   if (!r.ok) {
     const detail = (r.body as { error?: { message?: string } } | null)?.error?.message;
