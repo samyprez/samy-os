@@ -317,10 +317,17 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
    `connector_status` tras el redeploy 03dd093). Ya no hay join ni caducidad
    de 72 h. Meta revisa el display name (hasta 5 días hábiles); mientras,
    quality rating sale "Unavailable" — normal en remitentes nuevos.
-   **Pendiente:** prueba de envío real al WhatsApp de Samuel (necesita
-   ventana de 24 h abierta: que Samuel escriba primero al número registrado)
-   y plantilla aprobada en Content Template Builder para que el resumen
-   diario salga con la ventana cerrada.
+   **Circuito verificado el 28-nov (hora de Toronto; 29-nov UTC):** envío
+   real entregado al WhatsApp de Samuel (SM696605e46214b322b21eb8ce9a072b72,
+   receipt `delivered` en la base); webhooks del remitente (entrantes +
+   status callback) configurados en Console → sender → Messaging Endpoint
+   Configuration apuntando a `/api/whatsapp/twilio`, y un entrante de Samuel
+   quedó registrado en `whatsapp_messages` (`last_inbound_at` 04:01 UTC).
+   Ojo: el primer envío tras registrar dio error 63007 — el canal tarda
+   unos minutos en propagarse; el reintento a los ~75 s salió bien.
+   **Pendiente:** plantilla aprobada en Content Template Builder para que el
+   resumen diario salga aunque la ventana de 24 h esté cerrada (mientras
+   tanto, el resumen sale si Samuel escribió al número en las últimas 24 h).
 
 
 ## Copias de seguridad
