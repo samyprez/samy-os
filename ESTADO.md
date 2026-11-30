@@ -384,3 +384,12 @@ Motivo: OpenAI retira los GPT personalizados el 11-dic-2026 y las acciones del G
 - Tercer nivel OAuth: casilla «escribir» en la pantalla de autorización (exige la clave del asistente; implica lectura). Los tokens `access_write` se firman con la clave del asistente, nunca con la de avisos (hay test de falsificación). Los tokens existentes de avisos o lectura NO pueden escribir: hay que volver a autorizar el conector marcando la casilla.
 - Probado en producción con tokens de cada nivel: token de lectura → `permission_missing`; token de escritura → list, create_draft (borrador 246028, a la papelera), publish sin aprobar → `approval_required`.
 - Pendiente: pasar al MCP las demás escrituras del GPT (facturas con `create_invoice`/`confirm_invoice`, correo, tareas/proyectos del Hub) y actualizar las instrucciones del complemento Samy OS para que usen estas herramientas en vez de «Acciones».
+
+## MCP — gestionar_hub y enviar_correo (30-nov-2026)
+
+Las demás escrituras del GPT ya están en el MCP (token de escritura). Código en `lib/server/mcp-write.ts`, tests en `tests/mcp-write-tools.test.mjs`.
+- `gestionar_hub`: create_task, complete_task, create_note, create_client, update_client, create_project, update_project, add_project_note, create_event, delete_event (reutilizan `runGatewayOperation`, igual que el GPT y el dashboard) + `invoice_preview` / `invoice_confirm`.
+- Facturas: `invoice_preview` no factura y devuelve `approval_hash` (cliente, monto, concepto, impuesto, vencimiento, moneda, borrador). `invoice_confirm` exige `approved:true`, `approval_hash` y `due_date`, vuelve a calcular la vista previa y rechaza con 409 `approval_mismatch` si algo cambió.
+- `enviar_correo`: `preview` (no envía, da hash) y `send` (`approved:true` + hash exacto de to/cc/asunto/texto/hilo).
+- Probado en producción: token de lectura → `permission_missing`; token de escritura → confirm/send sin aprobar → `approval_required`, preview de correo OK, preview de factura con cliente inexistente → lista vacía de candidatos. No se creó ningún dato real.
+- Pendiente: actualizar las instrucciones del complemento «Samy OS» para usar estas herramientas; las reglas de aprobación se mantienen en el servidor.
