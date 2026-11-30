@@ -33,9 +33,9 @@ export class OAuthError extends Error {
 }
 
 function signingSecret(kind = "") {
-  if (kind.endsWith("_read")) {
+  if (kind.endsWith("_read") || kind.endsWith("_write")) {
     const readSecret = process.env.ASSISTANT_API_KEY?.trim() || process.env.SAMY_OS_API_TOKEN?.trim();
-    if (!readSecret) throw new OAuthError("server_error", "Missing assistant key for read authorization", 503);
+    if (!readSecret) throw new OAuthError("server_error", "Missing assistant key for read/write authorization", 503);
     return readSecret;
   }
   // MCP_OAUTH_SECRET es lo propio, pero caer en la clave del gateway evita que
@@ -113,12 +113,15 @@ export function clientRedirectUris(clientId: string): string[] | null {
 
 /* --------------------------------------------------------------- códigos --- */
 
-export function issueCode(clientId: string, redirectUri: string, challenge: string, readAccess = false) {
-  return sign(readAccess ? "code_read" : "code", {
+export function issueCode(clientId: string, redirectUri: string, challenge: string, readAccess = false, writeAccess = false) {
+  // Escribir implica poder leer; cada nivel firma con su propio "tipo" para que
+  // un código o token de un nivel menor nunca valga como uno mayor.
+  return sign(writeAccess ? "code_write" : readAccess ? "code_read" : "code", {
     cid: createHash("sha256").update(clientId).digest("base64url").slice(0, 32),
     uri: redirectUri,
     chal: challenge,
-    read_access: readAccess,
+    read_access: readAccess || writeAccess,
+    write_access: writeAccess,
     exp: Date.now() + CODE_TTL_MS,
     nonce: randomBytes(8).toString("base64url"),
   });
@@ -126,8 +129,9 @@ export function issueCode(clientId: string, redirectUri: string, challenge: stri
 
 /** Canjea el código verificando PKCE S256 y que la redirect_uri no cambió. */
 export function redeemCode(code: string, clientId: string, redirectUri: string, verifier: string) {
+  const writeCode = verify<{ cid: string; uri: string; chal: string }>("code_write", code);
   const readCode = verify<{ cid: string; uri: string; chal: string }>("code_read", code);
-  const parsed = readCode || verify<{ cid: string; uri: string; chal: string }>("code", code);
+  const parsed = writeCode || readCode || verify<{ cid: string; uri: string; chal: string }>("code", code);
   if (!parsed) throw new OAuthError("invalid_grant", "Código inválido o caducado");
 
   const cid = createHash("sha256").update(clientId).digest("base64url").slice(0, 32);
@@ -137,11 +141,11 @@ export function redeemCode(code: string, clientId: string, redirectUri: string, 
   const computed = createHash("sha256").update(String(verifier || "")).digest("base64url");
   if (computed !== parsed.chal) throw new OAuthError("invalid_grant", "PKCE no verifica");
 
-  return sign(readCode ? "access_read" : "access", { exp: Date.now() + TOKEN_TTL_MS, iat: Date.now() });
+  return sign(writeCode ? "access_write" : readCode ? "access_read" : "access", { exp: Date.now() + TOKEN_TTL_MS, iat: Date.now() });
 }
 
 export function accessTokenValid(token: string) {
-  return verify("access", token) != null || verify("access_read", token) != null;
+  return verify("access", token) != null || verify("access_read", token) != null || verify("access_write", token) != null;
 }
 
 export const ACCESS_TOKEN_TTL_SECONDS = Math.floor(TOKEN_TTL_MS / 1000);
@@ -149,5 +153,10 @@ export const ACCESS_TOKEN_TTL_SECONDS = Math.floor(TOKEN_TTL_MS / 1000);
 
 /** Legacy notification tokens never gain access to mail or business data. */
 export function accessTokenCanRead(token: string) {
-  return verify("access_read", token) != null;
+  return verify("access_read", token) != null || verify("access_write", token) != null;
+}
+
+/** Escribir (borradores y publicar con aprobación) exige haber marcado esa casilla con la clave del asistente. */
+export function accessTokenCanWrite(token: string) {
+  return verify("access_write", token) != null;
 }

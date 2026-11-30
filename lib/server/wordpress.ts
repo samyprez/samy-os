@@ -206,3 +206,16 @@ export async function deleteWpDraft(i: Json) {
   await wp(site, `/${typePath(i.post_type)}/${i.post_id}`, { method: "DELETE" }); // a la papelera, no definitivo
   return { ok: true, site: site.alias, post_id: i.post_id, message: "Borrador enviado a la papelera de WordPress (recuperable)." };
 }
+
+/** Un solo despachador para la ruta REST y el servidor MCP. */
+export async function runWordPress(i: Json) {
+  switch (i.action) {
+    case "list": return listWpContent(i);
+    case "preview": return previewWp(i);
+    case "create_draft": return createWpDraft(i);
+    case "publish": return publishWp(i);
+    case "unpublish": return unpublishWp(i);
+    case "delete_draft": return deleteWpDraft(i);
+    default: throw new WpError("action debe ser list, preview, create_draft, publish, unpublish o delete_draft", 400, "invalid_action");
+  }
+}

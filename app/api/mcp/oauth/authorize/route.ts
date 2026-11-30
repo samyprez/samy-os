@@ -49,7 +49,7 @@ function escape(value: string) {
   );
 }
 
-function page(params: AuthParams, error: string | null, fatal: string | null, readChecked = false) {
+function page(params: AuthParams, error: string | null, fatal: string | null, readChecked = false, writeChecked = false) {
   const body = fatal
     ? `<p class="err">${escape(fatal)}</p>`
     : `${error ? `<p class="err">${escape(error)}</p>` : ""}
@@ -62,6 +62,7 @@ function page(params: AuthParams, error: string | null, fatal: string | null, re
         <label for="key">Clave del gateway</label>
         <input id="key" name="key" type="password" autocomplete="off" autofocus required>
         <label class="check"><input type="checkbox" name="read_access" value="yes"${readChecked ? " checked" : ""}> Autorizar también lectura de Gmail, calendario, clientes, tareas, notas y facturas. Requiere la clave del asistente, no la clave de avisos.</label>
+        <label class="check"><input type="checkbox" name="write_access" value="yes"${writeChecked ? " checked" : ""}> Autorizar también escribir: crear borradores en WordPress y publicar solo con tu aprobación. Incluye lectura y requiere la clave del asistente.</label>
         <button type="submit">Autorizar</button>
       </form>`;
 
@@ -125,7 +126,8 @@ export async function POST(request: Request) {
 
   const key = String(form.get("key") || "");
   const secrets = notificationAuthSecrets();
-  const readAccess = form.get("read_access") === "yes";
+  const writeAccess = form.get("write_access") === "yes";
+  const readAccess = form.get("read_access") === "yes" || writeAccess;
   const notificationOk = secrets.some((secret) => {
     const a = Buffer.from(key);
     const b = Buffer.from(secret);
@@ -138,6 +140,7 @@ export async function POST(request: Request) {
     const notificationKeyForRead = readAccess && notificationOk;
     console.info("[mcp-oauth] autorización rechazada", {
       read_access: readAccess,
+      write_access: writeAccess,
       reason: notificationKeyForRead ? "clave_de_avisos_para_lectura" : "clave_incorrecta",
     });
     const message = notificationKeyForRead
@@ -145,11 +148,11 @@ export async function POST(request: Request) {
       : readAccess
         ? "Clave incorrecta. Para lectura hace falta la clave del asistente (ASSISTANT_API_KEY)."
         : "Clave incorrecta.";
-    return html(page(params, message, null, readAccess), 401);
+    return html(page(params, message, null, readAccess && !writeAccess, writeAccess), 401);
   }
-  console.info("[mcp-oauth] autorización concedida", { read_access: readAccess });
+  console.info("[mcp-oauth] autorización concedida", { read_access: readAccess, write_access: writeAccess });
 
-  const code = issueCode(params.clientId, params.redirectUri, params.challenge, readAccess);
+  const code = issueCode(params.clientId, params.redirectUri, params.challenge, readAccess, writeAccess);
   const target = new URL(params.redirectUri);
   target.searchParams.set("code", code);
   if (params.state) target.searchParams.set("state", params.state);

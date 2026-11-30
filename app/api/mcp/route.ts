@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { READ_TOOL, runReadOperation } from "@/lib/server/mcp-read";
-import { accessTokenCanRead, accessTokenValid } from "@/lib/server/mcp-oauth";
+import { accessTokenCanRead, accessTokenCanWrite, accessTokenValid } from "@/lib/server/mcp-oauth";
 import { PRIORITIES, providerStatus, recipientBook, sendWhatsAppNotification } from "@/lib/server/notifications";
+import { runWordPress, WpError } from "@/lib/server/wordpress";
 import { templateNames } from "@/lib/server/notification-formatters";
 
 export const runtime = "nodejs";
@@ -72,6 +73,38 @@ const TOOLS = [
   },
 ];
 
+const WP_TOOL_NAME = "gestionar_wordpress";
+const WP_TOOL = {
+  name: WP_TOOL_NAME,
+  description:
+    "Sitio WordPress de Samuel (amazingsolutions.ca). Flujo: create_draft (nunca publica) → preview → enseña a Samuel el enlace de vista previa y los avisos SEO → solo si él aprueba de forma explícita, publish con approved:true y el approval_hash de la última preview. Nunca publiques sin su sí. unpublish lo regresa a borrador; delete_draft envía un borrador a la papelera.",
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["action"],
+    properties: {
+      action: { type: "string", enum: ["list", "preview", "create_draft", "publish", "unpublish", "delete_draft"] },
+      site: { type: "string", description: "Alias del sitio. Omítelo para amazing (amazingsolutions.ca)." },
+      post_type: { type: "string", enum: ["post", "page"], description: "Por defecto post (entrada de blog)." },
+      post_id: { type: "integer", description: "Para preview, publish, unpublish y delete_draft." },
+      title: { type: "string", description: "create_draft. Idealmente ≤60 caracteres." },
+      content: { type: "string", description: "create_draft. HTML: <h2>, <p>, <ul>, <a>. Sin <h1>. Imágenes con alt." },
+      excerpt: { type: "string", description: "create_draft. Descripción para buscadores y redes, 70–160 caracteres." },
+      slug: { type: "string", description: "create_draft. URL corta en minúsculas con guiones, sin acentos." },
+      categories: { type: "array", items: { type: "string" }, description: "Nombres de categorías que ya existen." },
+      tags: { type: "array", items: { type: "string" }, description: "Nombres de etiquetas que ya existen." },
+      featured_image_url: { type: "string", description: "URL https pública de la imagen destacada (JPEG/PNG/WebP/GIF, ≤8 MB)." },
+      featured_image_alt: { type: "string", description: "Obligatorio con featured_image_url: texto alternativo." },
+      status: { type: "string", description: "Solo list: draft, publish, pending o any." },
+      query: { type: "string", description: "Solo list: texto a buscar." },
+      limit: { type: "integer", minimum: 1, maximum: 25 },
+      approved: { type: "boolean", description: "publish/unpublish: true SOLO si Samuel dijo sí explícito tras ver la vista previa." },
+      approval_hash: { type: "string", description: "publish: el approval_hash de la última preview/create_draft; si el texto cambió, se rechaza." },
+    },
+  },
+};
+
 function unauthorized(origin: string) {
   // La cabecera dice dónde descubrir el OAuth: sin ella el cliente solo ve un
   // 401 y no sabe que puede autenticarse.
@@ -99,7 +132,19 @@ function toolText(text: string, isError = false) {
   return { content: [{ type: "text", text }], isError };
 }
 
-async function callTool(name: string, args: Record<string, unknown>, canRead = false) {
+async function callTool(name: string, args: Record<string, unknown>, canRead = false, canWrite = false) {
+  if (name === WP_TOOL_NAME) {
+    if (!canWrite) {
+      console.info("[mcp] escritura denegada: el token no tiene permiso de escritura");
+      return toolText("permission_missing: vuelve a autorizar el conector Samy OS marcando la casilla de escritura.", true);
+    }
+    try {
+      return toolText(JSON.stringify(await runWordPress(args)));
+    } catch (e) {
+      if (e instanceof WpError) return toolText(JSON.stringify({ ok: false, error: e.code, message: e.message, hint: e.hint ?? null }), true);
+      throw e;
+    }
+  }
   if (name === READ_TOOL.name) {
     if (!canRead) {
       // Sin datos del token: solo deja constancia de que llegó uno de avisos.
@@ -173,7 +218,7 @@ export async function POST(request: Request) {
 
     case "tools/list":
       // Advertise a stable catalog; callTool still enforces read consent before provider access.
-      return result(id, { tools: [...TOOLS, READ_TOOL] });
+      return result(id, { tools: [...TOOLS, READ_TOOL, WP_TOOL] });
 
     case "tools/call": {
       if (params.arguments !== undefined && (!params.arguments || typeof params.arguments !== "object" || Array.isArray(params.arguments))) return failure(id, -32602, "Invalid arguments");
@@ -183,7 +228,7 @@ export async function POST(request: Request) {
         unknown
       >;
       try {
-        return result(id, await callTool(name, args, accessTokenCanRead(token)));
+        return result(id, await callTool(name, args, accessTokenCanRead(token), accessTokenCanWrite(token)));
       } catch (error) {
         const message = error instanceof Error ? error.message : "Error desconocido";
         console.error("[mcp] tool error", name, message);
