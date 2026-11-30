@@ -419,6 +419,55 @@ export function buildSamyOsOpenApi(origin: string) {
           },
         },
       },
+      "/api/chatgpt/wordpress": {
+        post: {
+          operationId: "samyOsWordPress",
+          summary: "Borradores y publicación en WordPress",
+          // Máx. 300 caracteres: ChatGPT rechaza todo el esquema si se pasa.
+          description:
+            "Sitio WordPress de Samy. Flujo: create_draft (nunca publica) → preview → enseñar enlace y avisos SEO → solo si Samy aprueba, publish con approval_hash. Nunca publiques sin su sí explícito. unpublish lo regresa a borrador.",
+          "x-openai-isConsequential": true,
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["action"],
+                  properties: {
+                    action: { type: "string", enum: ["list", "preview", "create_draft", "publish", "unpublish", "delete_draft"] },
+                    site: { type: "string", description: "Alias del sitio. Omítelo para amazing (amazingsolutions.ca)." },
+                    post_type: { type: "string", enum: ["post", "page"], description: "Por defecto post (entrada de blog)." },
+                    post_id: { type: "integer", description: "Para preview, publish, unpublish y delete_draft." },
+                    title: { type: "string", description: "create_draft. Idealmente ≤60 caracteres." },
+                    content: { type: "string", description: "create_draft. HTML del artículo: <h2>, <p>, <ul>, <a>. Sin <h1>. Imágenes dentro del texto con alt." },
+                    excerpt: { type: "string", description: "create_draft. Descripción para buscadores y redes, 70–160 caracteres." },
+                    slug: { type: "string", description: "create_draft. URL corta en minúsculas con guiones, sin acentos." },
+                    categories: { type: "array", items: { type: "string" }, description: "Nombres de categorías YA existentes; las que no existan se reportan sin crearlas." },
+                    tags: { type: "array", items: { type: "string" }, description: "Nombres de etiquetas ya existentes." },
+                    featured_image_url: { type: "string", description: "URL https pública de la imagen destacada (JPEG/PNG/WebP, ≤8 MB). Se sube a la biblioteca de WordPress." },
+                    featured_image_alt: { type: "string", description: "Obligatorio con featured_image_url: texto alternativo descriptivo." },
+                    status: { type: "string", description: "Solo para list: draft, publish, pending o any." },
+                    query: { type: "string", description: "Solo para list: texto a buscar." },
+                    limit: { type: "integer", minimum: 1, maximum: 25 },
+                    approved: { type: "boolean", description: "publish/unpublish: true SOLO si Samy dijo sí explícito tras ver la vista previa." },
+                    approval_hash: { type: "string", description: "publish: el approval_hash devuelto por la última preview/create_draft. Si el texto cambió, se rechaza." },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": { description: "Resultado. Incluye preview_url, edit_url, seo (avisos), approval_hash y, tras publicar, verified_live." },
+            "400": { description: "Datos inválidos o falta aprobación" },
+            "401": { description: "Token inválido o ausente" },
+            "409": { description: "approval_mismatch: el contenido cambió tras la aprobación" },
+            "502": { description: "WordPress rechazó o no respondió" },
+          },
+        },
+      },
       "/api/notifications/whatsapp": {
         post: {
           operationId: "samyOsNotifyWhatsApp",
