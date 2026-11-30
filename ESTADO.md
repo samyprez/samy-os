@@ -367,3 +367,12 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
 - **PC:** `C:\Users\samyp\samy-os`
 - Vercel despliega solo desde `main`, así que lo que está en GitHub es lo que
   está en producción.
+
+## WordPress — borradores y publicación (29-nov-2026)
+
+Ruta `POST /api/chatgpt/wordpress` (operationId `samyOsWordPress`, consecuente). Acciones: `list`, `preview`, `create_draft` (nunca publica), `publish`, `unpublish`, `delete_draft` (solo borradores, a la papelera).
+- `publish` exige `approved: true` + `approval_hash` (cubre sitio, id, título, contenido, slug, imagen destacada y fecha de modificación). Si el borrador cambia tras la aprobación → 409 `approval_mismatch`. Tras publicar comprueba la URL pública (HTTP 200).
+- Imagen destacada: solo URL https pública con dominio (sin IPs/localhost), JPEG/PNG/WebP/GIF ≤8 MB, `featured_image_alt` obligatorio. Categorías/etiquetas: solo las que ya existen (las demás se reportan, no se crean).
+- SEO: amazingsolutions.ca no tiene Yoast/RankMath, así que no hay campos meta; se usa extracto + slug y `seo.issues` avisa de título >60, extracto fuera de 70–160, `<h1>`, imágenes sin alt, sin destacada, <300 palabras.
+- Probado en producción: list, create_draft (creó el borrador 246024 en amazingsolutions.ca), preview (hash estable), publish sin aprobar (400), con hash falso (409), delete_draft (a la papelera), sin token (401). NO se probó el publish real para no publicar una página de prueba; la primera publicación real es la verificación pendiente.
+- Para que ChatGPT lo vea hay que re-importar el esquema (Configurar → Acciones → Importar desde URL → https://samy-os-seven.vercel.app/openapi.json).
