@@ -376,3 +376,11 @@ Ruta `POST /api/chatgpt/wordpress` (operationId `samyOsWordPress`, consecuente).
 - SEO: amazingsolutions.ca no tiene Yoast/RankMath, así que no hay campos meta; se usa extracto + slug y `seo.issues` avisa de título >60, extracto fuera de 70–160, `<h1>`, imágenes sin alt, sin destacada, <300 palabras.
 - Probado en producción: list, create_draft (creó el borrador 246024 en amazingsolutions.ca), preview (hash estable), publish sin aprobar (400), con hash falso (409), delete_draft (a la papelera), sin token (401). Publicación real probada el 30-nov-2026 con aprobación de Samuel: entrada 246026 publicada (HTTP 200 verificado), retirada a borrador (pasó a 404) y enviada a la papelera.
 - Para que ChatGPT lo vea hay que re-importar el esquema (Configurar → Acciones → Importar desde URL → https://samy-os-seven.vercel.app/openapi.json).
+
+## MCP — herramienta gestionar_wordpress y permiso de escritura (30-nov-2026)
+
+Motivo: OpenAI retira los GPT personalizados el 11-dic-2026 y las acciones del GPT no se migran (el complemento «Samy OS» quedó solo con instrucciones). La vía que sobrevive es el MCP (`/api/mcp`), así que WordPress también está ahí.
+- Nueva herramienta `gestionar_wordpress` (mismas acciones y reglas de aprobación que `/api/chatgpt/wordpress`; ambas usan `runWordPress`).
+- Tercer nivel OAuth: casilla «escribir» en la pantalla de autorización (exige la clave del asistente; implica lectura). Los tokens `access_write` se firman con la clave del asistente, nunca con la de avisos (hay test de falsificación). Los tokens existentes de avisos o lectura NO pueden escribir: hay que volver a autorizar el conector marcando la casilla.
+- Probado en producción con tokens de cada nivel: token de lectura → `permission_missing`; token de escritura → list, create_draft (borrador 246028, a la papelera), publish sin aprobar → `approval_required`.
+- Pendiente: pasar al MCP las demás escrituras del GPT (facturas con `create_invoice`/`confirm_invoice`, correo, tareas/proyectos del Hub) y actualizar las instrucciones del complemento Samy OS para que usen estas herramientas en vez de «Acciones».
