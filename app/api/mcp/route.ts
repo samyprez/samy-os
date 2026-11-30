@@ -3,6 +3,7 @@ import { READ_TOOL, runReadOperation } from "@/lib/server/mcp-read";
 import { accessTokenCanRead, accessTokenCanWrite, accessTokenValid } from "@/lib/server/mcp-oauth";
 import { PRIORITIES, providerStatus, recipientBook, sendWhatsAppNotification } from "@/lib/server/notifications";
 import { runWordPress, WpError } from "@/lib/server/wordpress";
+import { EMAIL_TOOL_NAME, HUB_TOOL_NAME, runEmail, runHub, WriteError } from "@/lib/server/mcp-write";
 import { templateNames } from "@/lib/server/notification-formatters";
 
 export const runtime = "nodejs";
@@ -105,6 +106,64 @@ const WP_TOOL = {
   },
 };
 
+const HUB_TOOL = {
+  name: HUB_TOOL_NAME,
+  description:
+    "Escribe en el Amazing Business Hub y el calendario de Samuel: tareas, notas, clientes, proyectos, eventos y facturas. Facturas en dos pasos: invoice_preview (no factura) → enseña cliente, concepto y total a Samuel → solo con su sí explícito, invoice_confirm con approved:true y approval_hash. Si hay varios clientes o proyectos parecidos, pregunta cuál.",
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["action"],
+    properties: {
+      action: { type: "string", enum: ["create_task", "complete_task", "create_note", "create_client", "update_client", "create_project", "update_project", "add_project_note", "create_event", "delete_event", "invoice_preview", "invoice_confirm"] },
+      title: { type: "string", description: "Título de tarea, proyecto, nota o evento (delete_event: nombre del evento)." },
+      body: { type: "string", description: "create_note: texto de la nota." },
+      priority: { type: "string", enum: ["Alta", "Media", "Baja"], description: "create_note: Alta la marca urgente." },
+      name: { type: "string", description: "Nombre del cliente (create_client, update_client, facturas) o cliente asociado a la tarea/proyecto." },
+      client_id: { type: "string", description: "Id del cliente si ya lo conoces." },
+      contact: { type: "string" }, email: { type: "string" }, phone: { type: "string" }, website: { type: "string" },
+      service: { type: "string" }, status: { type: "string" }, description: { type: "string" },
+      task_id: { type: "string", description: "complete_task: id o título de la tarea." },
+      project: { type: "string", description: "update_project, add_project_note: nombre o id del proyecto." },
+      progress_percent: { type: "number" }, delivery_date: { type: "string", description: "YYYY-MM-DD" }, due_date: { type: "string", description: "YYYY-MM-DD. En invoice_confirm pasa el de la vista previa." },
+      note: { type: "string", description: "add_project_note: texto." },
+      next_step: { type: "string" },
+      starts_at: { type: "string", description: "create_event: fecha-hora ISO." }, ends_at: { type: "string" }, location: { type: "string" },
+      amount: { type: "number", description: "Facturas: subtotal en dólares, sin impuestos." },
+      item_description: { type: "string", description: "Facturas: concepto." },
+      tax_rate: { type: "number", description: "Facturas: porcentaje; por defecto 13 (HST Ontario)." },
+      currency: { type: "string", description: "Facturas: por defecto cad." },
+      draft: { type: "boolean", description: "Facturas: true SOLO si Samuel pidió dejarla en borrador sin enviar." },
+      notes: { type: "string" },
+      approved: { type: "boolean", description: "invoice_confirm: true SOLO si Samuel dijo sí explícito tras ver la vista previa." },
+      approval_hash: { type: "string", description: "invoice_confirm: el approval_hash de invoice_preview." },
+    },
+  },
+};
+
+const EMAIL_TOOL = {
+  name: EMAIL_TOOL_NAME,
+  description:
+    "Correo desde el Gmail de Samuel. preview prepara el borrador y da un approval_hash (no envía). Enseña destinatario, asunto y texto completo a Samuel; solo con su sí explícito, send con approved:true y el mismo approval_hash. Nunca inventes direcciones.",
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["action", "to", "subject", "body"],
+    properties: {
+      action: { type: "string", enum: ["preview", "send"] },
+      to: { type: "string", description: "Destinatario(s), separados por coma." },
+      subject: { type: "string" },
+      body: { type: "string", description: "Texto plano, cierra con el nombre de Samuel." },
+      cc: { type: "string" },
+      reply_to_message_id: { type: "string", description: "Id del mensaje al que se responde." },
+      approved: { type: "boolean", description: "send: true SOLO si Samuel dijo sí explícito." },
+      approval_hash: { type: "string", description: "send: el approval_hash de preview." },
+    },
+  },
+};
+
 function unauthorized(origin: string) {
   // La cabecera dice dónde descubrir el OAuth: sin ella el cliente solo ve un
   // 401 y no sabe que puede autenticarse.
@@ -133,6 +192,18 @@ function toolText(text: string, isError = false) {
 }
 
 async function callTool(name: string, args: Record<string, unknown>, canRead = false, canWrite = false) {
+  if (name === HUB_TOOL_NAME || name === EMAIL_TOOL_NAME) {
+    if (!canWrite) {
+      console.info("[mcp] escritura denegada: el token no tiene permiso de escritura");
+      return toolText("permission_missing: vuelve a autorizar el conector Samy OS marcando la casilla de escritura.", true);
+    }
+    try {
+      return toolText(JSON.stringify(name === HUB_TOOL_NAME ? await runHub(args) : await runEmail(args)));
+    } catch (e) {
+      if (e instanceof WriteError) return toolText(JSON.stringify({ ok: false, error: e.code, message: e.message, hint: e.hint ?? null }), true);
+      throw e;
+    }
+  }
   if (name === WP_TOOL_NAME) {
     if (!canWrite) {
       console.info("[mcp] escritura denegada: el token no tiene permiso de escritura");
@@ -218,7 +289,7 @@ export async function POST(request: Request) {
 
     case "tools/list":
       // Advertise a stable catalog; callTool still enforces read consent before provider access.
-      return result(id, { tools: [...TOOLS, READ_TOOL, WP_TOOL] });
+      return result(id, { tools: [...TOOLS, READ_TOOL, WP_TOOL, HUB_TOOL, EMAIL_TOOL] });
 
     case "tools/call": {
       if (params.arguments !== undefined && (!params.arguments || typeof params.arguments !== "object" || Array.isArray(params.arguments))) return failure(id, -32602, "Invalid arguments");
