@@ -517,6 +517,20 @@ export function buildMessage(input: NotificationRequest, priority: Priority): st
   return full;
 }
 
+// WhatsApp rechaza variables de plantilla con saltos de línea, tabuladores o
+// más de 4 espacios seguidos, y el cuerpo de una plantilla no pasa de 1024
+// caracteres. El aviso (que sí trae saltos) se aplana a una sola línea.
+export function templateParam(text: string, max = 900): string {
+  const flat = text
+    .split(/\r?\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" · ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
 export async function sendWhatsAppNotification(input: NotificationRequest): Promise<NotificationOutcome> {
   const source = validateSource(input.source);
   const priority = validatePriority(input.priority);
@@ -579,7 +593,7 @@ export async function sendWhatsAppNotification(input: NotificationRequest): Prom
           sendContentSid = fallbackContentSid;
           sendContentVariables = {
             "1": new Intl.DateTimeFormat("es", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Toronto" }).format(new Date()),
-            "2": body,
+            "2": templateParam(body),
           };
           log({ event: "template_fallback", source, provider, to, status: "window_closed" });
         }

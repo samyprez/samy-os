@@ -359,6 +359,20 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
    apruebe, el resumen diario llega siempre, sin join, sin ventana.
    **Pendiente de Meta (no de nosotros):** aprobación de la plantilla y
    revisión del display name "Amazing Solutions" (hasta 5 días hábiles).
+   **Actualización 30-nov/1-dic-2026:** la plantilla original nunca se envió
+   a Meta ("Not Submitted"), por eso el aviso del 30-nov dio **63016** aunque
+   salió como plantilla. Al enviarla, Meta la rechazó al instante por faltar
+   los ejemplos de las variables (subCode 2388043). Se creó
+   `resumen_diario_samy_os_v2` (HX62e1062e7768eaee8c8fa357ffe602b2) con
+   ejemplos, enviada por Samuel; Meta la clasificó **Marketing** y está
+   **Under Review** (verificado 1-dic). `TWILIO_CONTENT_SID` en Vercel
+   Production ya apunta a la v2 (redeploy 30-nov). Además el gateway aplana
+   la variable {{2}} a una línea (`templateParam`), porque WhatsApp rechaza
+   variables con saltos de línea.
+   **Instrucciones del complemento Samy OS:** actualizadas por Samuel en
+   ChatGPT el 30-nov-2026 (texto en `docs/instrucciones-complemento-samy-os.md`).
+   Pendiente: cuando Meta apruebe la v2, mandar un aviso de prueba con la
+   ventana de 24 h cerrada y confirmar `delivered`.
 
 
 ## Copias de seguridad
