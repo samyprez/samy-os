@@ -371,8 +371,9 @@ el repo tiene `/dashboard/calendario` ("mismo calendario que usa Walie").
    variables con saltos de línea.
    **Instrucciones del complemento Samy OS:** actualizadas por Samuel en
    ChatGPT el 30-nov-2026 (texto en `docs/instrucciones-complemento-samy-os.md`).
-   Pendiente: cuando Meta apruebe la v2, mandar un aviso de prueba con la
-   ventana de 24 h cerrada y confirmar `delivered`.
+   **Verificado 2-dic-2026:** el aviso samyprez-youtube de las 13:08 UTC
+   salió con la ventana cerrada (último entrante 29-nov) y quedó `read` en
+   `whatsapp_messages`. Los del 30-nov y 1-dic habían quedado `twilio_63016`.
 
 
 ## Copias de seguridad
